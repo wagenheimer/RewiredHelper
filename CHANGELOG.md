@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `RewiredInputManager.CheckScapeButtons()` (obsolete, no-op): code migrated from the in-game RewiredHelper that still calls `RewiredHelper.instance.CheckScapeButtons()` compiles; the manager already routes Escape/Return in its own Update, so the call would fire Escape twice
+
 ### Changed
 - menu: the package's items now sit on a fixed alphabetical slot under **Tools ▸ Wagenheimer** (Package Hub first, Check for Updates last); internal order unchanged
 

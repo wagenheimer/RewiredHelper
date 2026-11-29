@@ -7,6 +7,14 @@ namespace Wagenheimer.RewiredHelper
     /// <summary>Escape/Return routing and the submit-to-pointer bridge.</summary>
     public partial class RewiredInputManager
     {
+        /// <summary>
+        /// Legacy API of the in-game RewiredHelper, where the game polled Escape from its own Update. The manager
+        /// already routes Escape/Return every frame, so this does nothing: calling it would fire Escape twice.
+        /// Kept so code migrated from the old RewiredHelper compiles; remove the call.
+        /// </summary>
+        [System.Obsolete("RewiredInputManager routes Escape/Return in its own Update; remove this call.")]
+        public void CheckScapeButtons() { }
+
         /// <summary>Routes Escape/Return to the host's modal stack when present, otherwise to the generic EscapeButton/ReturnEscapeEvent components.</summary>
         private void HandleEscapeButtons()
         {

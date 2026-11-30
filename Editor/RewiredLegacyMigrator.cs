@@ -84,10 +84,12 @@ namespace Wagenheimer.RewiredHelper.Editor
             int migrated = 0;
             foreach (var legacy in FindLegacyInOpenScenes())
             {
+                // The swap rebuilds the component, destroying this C# wrapper: read the scene before it.
+                var scene = legacy.gameObject.scene;
                 if (SwapScript(legacy, script))
                 {
                     migrated++;
-                    EditorSceneManager.MarkSceneDirty(legacy.gameObject.scene);
+                    EditorSceneManager.MarkSceneDirty(scene);
                 }
             }
 
@@ -191,8 +193,9 @@ namespace Wagenheimer.RewiredHelper.Editor
 
         private static int CountLegacyInRoots(GameObject[] roots) => FindLegacyInRoots(roots).Count();
 
-        private static IEnumerable<RewiredInputManager> FindLegacyInRoots(GameObject[] roots) =>
-            roots.SelectMany(root => root.GetComponentsInChildren<RewiredInputManager>(true)).Where(IsLegacyComponent);
+        // Materialized: swapping a component destroys its wrapper, so the list is built before any swap.
+        private static List<RewiredInputManager> FindLegacyInRoots(GameObject[] roots) =>
+            roots.SelectMany(root => root.GetComponentsInChildren<RewiredInputManager>(true)).Where(IsLegacyComponent).ToList();
 
         #endregion
 
@@ -207,19 +210,25 @@ namespace Wagenheimer.RewiredHelper.Editor
         {
             if (legacy == null) return false;
 
+            // Changing m_Script makes Unity rebuild the component: after ApplyModifiedProperties this wrapper is
+            // destroyed, so everything needed afterwards is read first and only the GameObject is touched later.
+            var go = legacy.gameObject;
+            var name = go.name;
             try
             {
                 Undo.RecordObject(legacy, "Migrate RewiredHelper to RewiredInputManager");
-                var so = new SerializedObject(legacy);
-                so.Update();
-                so.FindProperty("m_Script").objectReferenceValue = targetScript;
-                so.ApplyModifiedProperties();
-                EditorUtility.SetDirty(legacy);
+                using (var so = new SerializedObject(legacy))
+                {
+                    so.Update();
+                    so.FindProperty("m_Script").objectReferenceValue = targetScript;
+                    so.ApplyModifiedProperties();
+                }
+                if (go != null) EditorUtility.SetDirty(go);
                 return true;
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[RewiredHelper] Failed to migrate legacy component on '{legacy.gameObject.name}': {ex.Message}");
+                Debug.LogError($"[RewiredHelper] Failed to migrate legacy component on '{name}': {ex.Message}");
                 return false;
             }
         }

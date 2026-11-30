@@ -77,9 +77,11 @@ substitute it.
 
 1. Install the package (the Package Hub adds the other Wagenheimer dependencies for you).
 2. Open your first scene and run **Tools → Wagenheimer → Rewired Helper → Setup → Set Up Everything (fix all)**
-   (or **Dashboard → Setup Audit → Fix All Safe Issues**). It creates the Rewired Input Manager, the Rewired Event System, a Canvas, the
-   Game Cursor, the Rewired UI actions (navigation, submit, cancel, mapped to gamepad and keyboard) and the on-screen keyboard, repeating
-   until the audit has nothing left to fix.
+   (or **Dashboard → Setup Audit → Fix All Safe Issues…**). It first lists what it will apply and what it leaves for you to review, then
+   creates the Rewired Input Manager, the Rewired Event System, a Canvas, the Game Cursor, the Rewired UI actions (navigation, submit,
+   cancel, mapped to gamepad and keyboard), the helper actions (MenuButton = Start, BackButton = B, MouseLeftButton = A) and the
+   on-screen keyboard, repeating until the audit has nothing left to fix, and ends with a summary of what changed and what is left.
+   It never runs a fix that rewrites scripts, migrates components or changes other scenes: those stay in the audit, behind their own confirmation.
 3. Run the **Setup Audit** once more and read what is left (every row has a collapsible **Details** section with what it is and the code behind it, a **Ping**
    button to select the related object, and a **Done so far** card listing the fixes already applied): it lists anything manual (pause screen, controller help, glyphs) with a fix or a hint.
 
@@ -129,7 +131,14 @@ Rewired Helper features professional, color-coded custom inspectors to speed up 
 
 - **Dashboard** (**Tools → Wagenheimer → Rewired Helper → Dashboard...**): UI Toolkit window like the other Wagenheimer packages, with four tabs:
   **Setup Audit** (scene + project scan with one-click fixes, *Copy Report* and *Copy AI Fix Prompt*), **Automatic** (the policy per platform and the status of your scene; manual overrides are tucked into a collapsed *Advanced* section),
-  **Checklist** (persistent manual release checklist, mirrored in [`REWIRED-CHECKLIST.md`](REWIRED-CHECKLIST.md)) and **Docs & Updates**.
+  **Checklist** (release checklist saved per project, mirrored in [`REWIRED-CHECKLIST.md`](REWIRED-CHECKLIST.md)) and **Docs & Updates**.
+  The audit header shows Failures / Warnings / Info / Passed counters and which scene was audited, at what time and for which build target;
+  passed checks fold away per category. With a gameplay scene open, the audit finds the Build Settings scene that holds the
+  `RewiredInputManager`, says so, offers to open it and runs only the project-wide checks (it no longer offers to create a second manager).
+  Checklist items the audit can confirm (Rewired actions, `Configure()` call, cursor texture import, Custom Cursor option, gamepad-reachable
+  input, on-screen keyboard) show **AUDIT ✓** and tick themselves; the rest stay manual.
+  The legacy Escape/Return migration always lists the files and asks first; originals are copied to `Library/RewiredHelper/Backups/<timestamp>/`
+  (never `.bak` files under `Assets`).
   The header always shows the installed version and a **Check Updates** button; the result (*up to date* /
   *vX.Y.Z available*) appears next to the version and opens the Package Hub on this package when clicked.
   The audit also runs headless for CI: `-executeMethod Wagenheimer.RewiredHelper.Editor.RewiredHelperAudit.RunHeadlessAndLog`.

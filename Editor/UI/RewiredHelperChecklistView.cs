@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 
 using UnityEditor;
@@ -7,10 +8,41 @@ using UnityEngine.UIElements;
 
 namespace Wagenheimer.RewiredHelper.Editor
 {
-    /// <summary>Persistent manual release checklist (items that cannot be verified from source). Mirrors REWIRED-CHECKLIST.md.</summary>
+    /// <summary>
+    /// Release checklist, saved per project. Items the Setup Audit can verify show its result and tick themselves when the
+    /// matching checks pass; the rest stay manual. Mirrors REWIRED-CHECKLIST.md.
+    /// </summary>
     internal sealed class RewiredHelperChecklistView
     {
-        private const string PrefKeyPrefix = "rewiredhelper_chk_";
+        private const string LegacyPrefKeyPrefix = "rewiredhelper_chk_";
+
+        /// <summary>EditorPrefs are per machine, not per project: the product GUID keeps one game's ticks out of the others.</summary>
+        internal static string PrefKeyPrefix => LegacyPrefKeyPrefix + PlayerSettings.productGUID.ToString("N") + "_";
+
+        /// <summary>Checklist item id -> Setup Audit titles that verify it.</summary>
+        internal static readonly Dictionary<string, string[]> AuditedBy = new Dictionary<string, string[]>
+        {
+            { "setup_actions", new[] { RewiredSetupChecks.HelperActionsTitle, RewiredSetupChecks.EventSystemActionsTitle } },
+            { "setup_configure", new[] { RewiredHelperAudit.ConfigureCalledTitle } },
+            { "pc_cursor", new[] { RewiredSetupChecks.CursorImportTitle } },
+            { "ui_cursor_option", new[] { RewiredSetupChecks.CursorOptionTitle } },
+            { "ui_anybutton", new[] { RewiredSetupChecks.GamepadReachableTitle } },
+            { "mob_osk", new[] { RewiredSetupChecks.OnScreenKeyboardTitle } },
+        };
+
+        internal enum AuditState { NotAudited, Passed, Failing }
+
+        /// <summary>Passed when every mapped check ran and passed; Failing when one is a warning/failure; otherwise not audited.</summary>
+        internal static AuditState StateFor(string id, IReadOnlyList<AuditResult> results)
+        {
+            if (results == null || !AuditedBy.TryGetValue(id, out var titles)) return AuditState.NotAudited;
+
+            var found = results.Where(r => titles.Contains(r.Title)).ToList();
+            if (found.Any(r => r.Severity == AuditSeverity.Fail || r.Severity == AuditSeverity.Warning)) return AuditState.Failing;
+            return found.Count == titles.Length && found.All(r => r.Severity == AuditSeverity.Pass) ? AuditState.Passed : AuditState.NotAudited;
+        }
+
+        private IReadOnlyList<AuditResult> _audit;
 
         private static readonly (string Category, string Id, string Label, string Description)[] Items =
         {
@@ -50,8 +82,9 @@ namespace Wagenheimer.RewiredHelper.Editor
 
         private void BuildUI()
         {
+            _audit = RewiredHelperAuditView.CachedResults;
             var headerCard = RewiredHelperUIStyle.CreateCard("📋 Release Review Checklist",
-                "Manual checks that cannot be verified from source. Saved per machine.");
+                "Saved for this project. Items marked AUDIT are confirmed by the Setup Audit; the others need a test on a device.");
 
             var topRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween, alignItems = Align.Center, marginBottom = 8 } };
             _progressLabel = new Label();
@@ -59,7 +92,14 @@ namespace Wagenheimer.RewiredHelper.Editor
             _progressLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             _progressLabel.style.color = new Color(0.35f, 0.85f, 0.45f);
             topRow.Add(_progressLabel);
-            topRow.Add(RewiredHelperUIStyle.CreateButton("↺ Reset All", ResetChecklist));
+            var buttons = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            buttons.Add(RewiredHelperUIStyle.CreateButton(_audit == null ? "▶ Verify with Audit" : "↻ Re-run Audit", () =>
+            {
+                RewiredHelperAuditView.RunAndCache();
+                Rebuild();
+            }));
+            buttons.Add(RewiredHelperUIStyle.CreateButton("↺ Reset All", ResetChecklist));
+            topRow.Add(buttons);
             headerCard.Add(topRow);
             Root.Add(headerCard);
 
@@ -79,10 +119,13 @@ namespace Wagenheimer.RewiredHelper.Editor
             var element = new VisualElement();
             element.AddToClassList("rh-checklist-item");
 
-            bool isChecked = EditorPrefs.GetBool(PrefKeyPrefix + id, false);
+            var state = StateFor(id, _audit);
+            bool isChecked = state == AuditState.Passed || EditorPrefs.GetBool(PrefKeyPrefix + id, false);
             if (isChecked) element.AddToClassList("checked");
 
+            // An item the audit confirms is not a manual tick: lock it so the progress reflects the project, not a click.
             var toggle = new Toggle { value = isChecked };
+            toggle.SetEnabled(state != AuditState.Passed);
             toggle.RegisterValueChangedCallback(evt =>
             {
                 EditorPrefs.SetBool(PrefKeyPrefix + id, evt.newValue);
@@ -98,6 +141,15 @@ namespace Wagenheimer.RewiredHelper.Editor
             title.AddToClassList("rh-checklist-title");
             textCol.Add(title);
 
+            if (state != AuditState.NotAudited)
+            {
+                var badge = new Label(state == AuditState.Passed ? "AUDIT ✓ verified automatically" : "AUDIT ✕ failing: see Setup Audit");
+                badge.style.fontSize = 10;
+                badge.style.unityFontStyleAndWeight = FontStyle.Bold;
+                badge.style.color = state == AuditState.Passed ? new Color(0.35f, 0.85f, 0.45f) : new Color(0.94f, 0.33f, 0.31f);
+                textCol.Add(badge);
+            }
+
             var desc = new Label(description);
             desc.AddToClassList("rh-checklist-desc");
             desc.style.whiteSpace = WhiteSpace.Normal;
@@ -110,8 +162,10 @@ namespace Wagenheimer.RewiredHelper.Editor
         private void UpdateProgress()
         {
             int total = Items.Length;
-            int done = Items.Count(i => EditorPrefs.GetBool(PrefKeyPrefix + i.Id, false));
-            _progressLabel.text = $"Progress: {done} / {total} verified ({done * 100 / total}%)";
+            int done = Items.Count(i => StateFor(i.Id, _audit) == AuditState.Passed || EditorPrefs.GetBool(PrefKeyPrefix + i.Id, false));
+            int auto = Items.Count(i => StateFor(i.Id, _audit) == AuditState.Passed);
+            _progressLabel.text = $"Progress: {done} / {total} verified ({done * 100 / total}%)" +
+                                  (auto > 0 ? $"  ·  {auto} by the audit" : _audit == null ? "  ·  run the audit to verify items automatically" : string.Empty);
         }
 
         private void ResetChecklist()
@@ -122,6 +176,11 @@ namespace Wagenheimer.RewiredHelper.Editor
             foreach (var item in Items)
                 EditorPrefs.DeleteKey(PrefKeyPrefix + item.Id);
 
+            Rebuild();
+        }
+
+        private void Rebuild()
+        {
             Root.Clear();
             BuildUI();
         }

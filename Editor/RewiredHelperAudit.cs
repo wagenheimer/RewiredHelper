@@ -47,6 +47,12 @@ namespace Wagenheimer.RewiredHelper.Editor
         /// <summary>One-click in-Editor fix (label + action). Null when the finding needs manual work.</summary>
         public string FixLabel;
         public Action Fix;
+
+        /// <summary>The fix rewrites scripts, deletes files or migrates components: it asks first and is never part of "Fix All".</summary>
+        public bool RequiresConfirmation;
+
+        /// <summary>The fix opens or edits scenes other than the open one: never part of "Fix All".</summary>
+        public bool AffectsOtherScenes;
     }
 
     /// <summary>
@@ -59,6 +65,14 @@ namespace Wagenheimer.RewiredHelper.Editor
     {
         private const string CategoryMobile = "Mobile & Pause";
         private const string CategoryProject = "Project";
+        internal const string ConfigureCalledTitle = "Configure()/SetGlobalConfiguration called from game code";
+
+        /// <summary>SessionState key with the last audit's counts, read by other Wagenheimer tools (UnityUtils Overview).</summary>
+        internal const string LastAuditSessionKey = "Wagenheimer.RewiredHelper.LastAudit";
+
+        /// <summary>When the last audit ran and what it looked at, for the Dashboard header.</summary>
+        internal static DateTime LastRunTime { get; private set; }
+        internal static string LastRunScene { get; private set; }
 
         [MenuItem(RewiredHelperMenu.VerifySetup, priority = RewiredHelperMenu.VerifySetupPriority)]
         public static void OpenWindow() => RewiredHelperDashboardWindow.OpenAuditTab();
@@ -66,6 +80,11 @@ namespace Wagenheimer.RewiredHelper.Editor
         /// <summary>Writes a Markdown report to the log and exits with code 1 if any check failed (batch mode).</summary>
         public static void RunHeadlessAndLog()
         {
+            // Batch mode starts with an empty scene: audit the scene that holds the manager.
+            var managerScene = RewiredSceneLocator.FindManagerScenePath();
+            if (managerScene != null && !RewiredSceneLocator.IsOpen(managerScene))
+                UnityEditor.SceneManagement.EditorSceneManager.OpenScene(managerScene);
+
             var results = RunAudit();
             Debug.Log(ToMarkdown(results));
 
@@ -82,6 +101,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             AuditMobilePause(results, manager);
             AuditProject(results, manager);
             AttachPrompts(results);
+            Remember(results);
 
             return results;
         }
@@ -226,7 +246,7 @@ namespace Wagenheimer.RewiredHelper.Editor
 
             bool configured = scripts.Any(s => Regex.IsMatch(s.Text,
                 @"RewiredInputManager\s*\.\s*(SetGlobalConfiguration|Instance\s*\.\s*Configure)|manager\s*\.\s*Configure\s*\("));
-            Add(results, CategoryProject, "Configure()/SetGlobalConfiguration called from game code", configured,
+            Add(results, CategoryProject, ConfigureCalledTitle, configured,
                 "Found in project scripts.",
                 "Not found: IUiBlocker/IModalStackProvider/IPauseGate stay at their defaults (fine if you don't need them).",
                 "Call RewiredInputManager.SetGlobalConfiguration(...) from your bootstrap to veto pauses during ads/IAP/loading.",
@@ -288,6 +308,31 @@ namespace Wagenheimer.RewiredHelper.Editor
         #endregion
 
         #region Helpers
+
+        /// <summary>A fix "Fix All" may run without asking: it only adds or wires things in the open scene.</summary>
+        internal static bool IsSafeFix(AuditResult result) =>
+            result.Fix != null &&
+            (result.Severity == AuditSeverity.Fail || result.Severity == AuditSeverity.Warning) &&
+            !result.RequiresConfirmation && !result.AffectsOtherScenes;
+
+        /// <summary>Flags the result just added (the check helpers return nothing).</summary>
+        internal static void MarkLast(List<AuditResult> results, bool requiresConfirmation = false, bool affectsOtherScenes = false)
+        {
+            if (results.Count == 0) return;
+            var last = results[results.Count - 1];
+            last.RequiresConfirmation |= requiresConfirmation;
+            last.AffectsOtherScenes |= affectsOtherScenes;
+            results[results.Count - 1] = last;
+        }
+
+        private static void Remember(List<AuditResult> results)
+        {
+            LastRunTime = DateTime.Now;
+            LastRunScene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            int Count(AuditSeverity s) => results.Count(r => r.Severity == s);
+            SessionState.SetString(LastAuditSessionKey,
+                $"{Count(AuditSeverity.Fail)}|{Count(AuditSeverity.Warning)}|{Count(AuditSeverity.Info)}|{Count(AuditSeverity.Pass)}|{LastRunTime:HH:mm}|{LastRunScene}");
+        }
 
         internal static void Add(List<AuditResult> results, string category, string title, bool pass, string passDetail,
             string failDetail, string hint, string fixLabel = null, Action fix = null, AuditSeverity failSeverity = AuditSeverity.Fail)

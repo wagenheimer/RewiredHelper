@@ -33,6 +33,7 @@ namespace Wagenheimer.RewiredHelper.Editor
         private const int PadLeftStickY = 1;
         private const int PadButtonA = 4;        // Action Bottom Row 1
         private const int PadButtonB = 5;        // Action Bottom Row 2
+        private const int PadStart = 15;         // Center 2
         private const int PadDPadUp = 19;
         private const int PadDPadRight = 20;
         private const int PadDPadDown = 21;
@@ -53,8 +54,17 @@ namespace Wagenheimer.RewiredHelper.Editor
             Horizontal,
             Vertical,
             Submit,
-            Cancel
+            Cancel,
+            Menu,
+            Back,
+            Primary
         }
+
+        /// <summary>Button actions RewiredInputManager itself reads (Escape routing, tap-to-resume, "any button").</summary>
+        internal static readonly string[] HelperActionNames = { "MenuButton", "BackButton", "MouseLeftButton" };
+
+        private static readonly Role[] UiRoles = { Role.Horizontal, Role.Vertical, Role.Submit, Role.Cancel };
+        private static readonly Role[] HelperRoles = { Role.Menu, Role.Back, Role.Primary };
 
         internal static Dictionary<Role, string> DefaultNames() => new Dictionary<Role, string>
         {
@@ -119,7 +129,18 @@ namespace Wagenheimer.RewiredHelper.Editor
         /// <summary>
         /// Adds whichever of the four UI actions are missing and maps them. Safe to run repeatedly. Returns the names created.
         /// </summary>
-        internal static List<string> EnsureUiActions(Component inputManager, IReadOnlyDictionary<Role, string> names)
+        internal static List<string> EnsureUiActions(Component inputManager, IReadOnlyDictionary<Role, string> names) =>
+            EnsureActions(inputManager, UiRoles.ToDictionary(r => r, r => names[r]), includeKeyboard: true);
+
+        /// <summary>
+        /// Adds whichever of MenuButton / BackButton / MouseLeftButton are missing, bound on the Gamepad Template
+        /// (Start / B / A). Keyboard Escape is read directly by the manager, so no keyboard map is added.
+        /// </summary>
+        internal static List<string> EnsureHelperActions(Component inputManager) =>
+            EnsureActions(inputManager, HelperRoles.Select((r, i) => (r, HelperActionNames[i])).ToDictionary(x => x.r, x => x.Item2),
+                includeKeyboard: false);
+
+        private static List<string> EnsureActions(Component inputManager, IReadOnlyDictionary<Role, string> names, bool includeKeyboard)
         {
             var created = new List<string>();
             var existing = ReadActionNames(inputManager);
@@ -135,7 +156,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             var behaviorId = FirstId(userData.FindPropertyRelative("inputBehaviors"), "_id");
 
             var ids = new Dictionary<Role, int>();
-            foreach (var role in new[] { Role.Horizontal, Role.Vertical, Role.Submit, Role.Cancel })
+            foreach (var role in names.Keys)
             {
                 var name = names[role];
                 if (existing.Contains(name)) continue;
@@ -147,7 +168,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             if (created.Count == 0) return created;
 
             AddGamepadMappings(userData, ids, categoryId);
-            AddKeyboardMappings(userData, ids, categoryId);
+            if (includeKeyboard) AddKeyboardMappings(userData, ids, categoryId);
 
             so.ApplyModifiedProperties();
             EditorUtility.SetDirty(inputManager);
@@ -155,8 +176,8 @@ namespace Wagenheimer.RewiredHelper.Editor
             if (inputManager.gameObject.scene.IsValid())
                 UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(inputManager.gameObject.scene);
 
-            Debug.Log($"[RewiredHelper] Created Rewired UI action(s) {string.Join(", ", created)} and mapped them: " +
-                      "gamepad left stick / D-pad / A (submit) / B (cancel), keyboard arrows / Enter / Escape.");
+            Debug.Log($"[RewiredHelper] Created Rewired action(s) {string.Join(", ", created)} and mapped them on the Gamepad Template" +
+                      (includeKeyboard ? " and the keyboard." : "."));
             return created;
         }
 
@@ -244,6 +265,15 @@ namespace Wagenheimer.RewiredHelper.Editor
 
             if (ids.TryGetValue(Role.Cancel, out var cancel))
                 AddElement(elements, categoryId, cancel, ElementTypeButton, PadButtonB, AxisRangeFull, ContributionPositive, 0);
+
+            if (ids.TryGetValue(Role.Menu, out var menu))
+                AddElement(elements, categoryId, menu, ElementTypeButton, PadStart, AxisRangeFull, ContributionPositive, 0);
+
+            if (ids.TryGetValue(Role.Back, out var back))
+                AddElement(elements, categoryId, back, ElementTypeButton, PadButtonB, AxisRangeFull, ContributionPositive, 0);
+
+            if (ids.TryGetValue(Role.Primary, out var primary))
+                AddElement(elements, categoryId, primary, ElementTypeButton, PadButtonA, AxisRangeFull, ContributionPositive, 0);
         }
 
         private static void AddKeyboardMappings(SerializedProperty userData, IReadOnlyDictionary<Role, int> ids, int categoryId)

@@ -1,3 +1,4 @@
+using System;
 using System.Text.RegularExpressions;
 
 using NUnit.Framework;
@@ -176,8 +177,6 @@ namespace Wagenheimer.RewiredHelper.Tests
             Assert.IsFalse(RewiredInputModulePatch.HasDeferredInitGuard(patched));
             StringAssert.Contains("Debug.LogError(\"Rewired is not initialized!", patched);
         }
-    }
-}
 
         private static int CountOccurrences(string source, string value)
         {

@@ -19,10 +19,23 @@ namespace Wagenheimer.RewiredHelper.Editor
         private static List<AuditResult> _cachedResults;
         private static string _cachedKey;
 
+        /// <summary>The last audit run from the Dashboard (null until one ran), read by the Checklist tab.</summary>
+        internal static IReadOnlyList<AuditResult> CachedResults => _cachedResults;
+
+        /// <summary>Runs the audit and caches it, for views that need results without opening the Audit tab.</summary>
+        internal static IReadOnlyList<AuditResult> RunAndCache()
+        {
+            _cachedResults = RewiredHelperAudit.RunAudit();
+            _cachedKey = CurrentCacheKey();
+            return _cachedResults;
+        }
+
         private List<AuditResult> _results;
         private AuditSeverity? _severityFilter;
         private VisualElement _resultsContainer;
         private Label _summaryLabel;
+        private Label _contextLabel;
+        private VisualElement _metrics;
 
         public RewiredHelperAuditView()
         {
@@ -51,11 +64,13 @@ namespace Wagenheimer.RewiredHelper.Editor
 
             var actionsRow = Row();
             actionsRow.Add(RewiredHelperUIStyle.CreateButton("▶ Run Audit Now", RunAudit, primary: true));
-            actionsRow.Add(RewiredHelperUIStyle.CreateButton("🛠 Fix All Safe Issues", () =>
+            var fixAll = RewiredHelperUIStyle.CreateButton("🛠 Fix All Safe Issues…", () =>
             {
-                RewiredSetupAll.Run();
-                RunAudit();
-            }));
+                if (RewiredSetupAll.RunWithPreview()) RunAudit();
+            });
+            fixAll.tooltip = "Shows what will change, applies the fixes that only add or wire things in the open scene, then lists what is left. " +
+                             "Fixes that rewrite scripts, migrate components or touch other scenes are never included.";
+            actionsRow.Add(fixAll);
             actionsRow.Add(RewiredHelperUIStyle.CreateButton("All", () => SetFilter(null)));
             actionsRow.Add(RewiredHelperUIStyle.CreateButton("✕ Fails Only", () => SetFilter(AuditSeverity.Fail)));
             actionsRow.Add(RewiredHelperUIStyle.CreateButton("⚠ Warnings Only", () => SetFilter(AuditSeverity.Warning)));
@@ -71,10 +86,17 @@ namespace Wagenheimer.RewiredHelper.Editor
             copyRow.Add(promptBtn);
             headerCard.Add(copyRow);
 
+            _metrics = Row();
+            headerCard.Add(_metrics);
+
             _summaryLabel = new Label("Running audit...");
             _summaryLabel.style.fontSize = 11;
             _summaryLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             headerCard.Add(_summaryLabel);
+
+            _contextLabel = new Label();
+            _contextLabel.AddToClassList("rh-check-desc");
+            headerCard.Add(_contextLabel);
 
             Root.Add(headerCard);
 
@@ -113,8 +135,20 @@ namespace Wagenheimer.RewiredHelper.Editor
             {
                 var card = RewiredHelperUIStyle.CreateCard(group.Key);
                 AddCategoryPromptButton(card, group.Key);
-                foreach (var item in group)
+
+                // Problems first (failures, warnings, info), passed checks folded away so the open ones stand out.
+                foreach (var item in group.Where(r => r.Severity != AuditSeverity.Pass).OrderByDescending(r => r.Severity))
                     card.Add(CreateRow(item));
+
+                var passed = group.Where(r => r.Severity == AuditSeverity.Pass).ToList();
+                if (passed.Count > 0)
+                {
+                    var key = "RewiredHelper.Audit.Passed." + group.Key;
+                    var fold = new Foldout { text = $"✓ {passed.Count} passed", value = UnityEditor.SessionState.GetBool(key, false) };
+                    fold.RegisterValueChangedCallback(e => { if (e.target == fold) UnityEditor.SessionState.SetBool(key, e.newValue); });
+                    foreach (var item in passed) fold.Add(CreateRow(item));
+                    card.Add(fold);
+                }
                 _resultsContainer.Add(card);
             }
         }
@@ -124,6 +158,19 @@ namespace Wagenheimer.RewiredHelper.Editor
             int fails = _results.Count(r => r.Severity == AuditSeverity.Fail);
             int warnings = _results.Count(r => r.Severity == AuditSeverity.Warning);
             int passes = _results.Count(r => r.Severity == AuditSeverity.Pass);
+            int infos = _results.Count(r => r.Severity == AuditSeverity.Info);
+
+            _metrics.Clear();
+            _metrics.Add(Metric("Failures", fails, fails > 0 ? new Color(0.94f, 0.33f, 0.31f) : Muted));
+            _metrics.Add(Metric("Warnings", warnings, warnings > 0 ? new Color(0.96f, 0.65f, 0.14f) : Muted));
+            _metrics.Add(Metric("Info", infos, Muted));
+            _metrics.Add(Metric("Passed", passes, new Color(0.35f, 0.85f, 0.45f)));
+
+            var elsewhere = _results.Any(r => r.Title == RewiredSetupChecks.ManagerElsewhereTitle);
+            var scene = string.IsNullOrEmpty(RewiredHelperAudit.LastRunScene) ? "Untitled" : RewiredHelperAudit.LastRunScene;
+            _contextLabel.text = $"Audited scene: {scene}{(elsewhere ? " (project checks only: the manager lives in another scene)" : string.Empty)}" +
+                                 $"  ·  target {UnityEditor.EditorUserBuildSettings.activeBuildTarget}" +
+                                 (RewiredHelperAudit.LastRunTime == default ? string.Empty : $"  ·  run at {RewiredHelperAudit.LastRunTime:HH:mm:ss}");
 
             if (fails > 0)
             {
@@ -142,7 +189,6 @@ namespace Wagenheimer.RewiredHelper.Editor
             }
         }
 
-        /// <summary>The shared check row (same look as the Inspector), plus per-finding copy buttons.</summary>
         /// <summary>What was already fixed from the Audit in this editor session, newest first.</summary>
         private void AddHistoryCard()
         {
@@ -194,6 +240,18 @@ namespace Wagenheimer.RewiredHelper.Editor
                 trailing.Add(CreateIconButton("🤖", "Copy an AI prompt that fixes this finding.", () => item.Prompt));
 
             return RewiredInspectorWidgets.CreateCheckRow(item, RunAudit, trailing);
+        }
+
+        private static readonly Color Muted = new Color(0.6f, 0.64f, 0.7f);
+
+        private static VisualElement Metric(string label, int value, Color color)
+        {
+            var box = new VisualElement { style = { marginRight = 16, alignItems = Align.FlexStart } };
+            var number = new Label(value.ToString()) { style = { fontSize = 18, unityFontStyleAndWeight = FontStyle.Bold, color = color } };
+            var caption = new Label(label) { style = { fontSize = 10, color = Muted } };
+            box.Add(number);
+            box.Add(caption);
+            return box;
         }
 
         private static VisualElement Row() =>

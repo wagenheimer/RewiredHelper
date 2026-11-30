@@ -24,9 +24,28 @@ namespace Wagenheimer.RewiredHelper.Editor
         private const string GlyphHelperTypeName = "Rewired.Glyphs.UnityUI.UnityUITextMeshProGlyphHelper";
         private const string I2SpecializationPath = "Assets/I2/Localization/Scripts/Configurables/SpecializationManager.cs";
 
+        // Titles other views look up (the Checklist marks its items as verified when these pass).
+        internal const string HelperActionsTitle = "Rewired actions read by the helper exist";
+        internal const string EventSystemActionsTitle = "Rewired actions used by the Event System exist";
+        internal const string CursorImportTitle = "Custom cursor texture import settings";
+        internal const string CursorOptionTitle = "Custom Cursor option follows the input device";
+        internal const string GamepadReachableTitle = "Legacy Input is reachable by every device";
+        internal const string OnScreenKeyboardTitle = "On-Screen Keyboard for gamepad text input";
+        internal const string ManagerElsewhereTitle = "Rewired Helper lives in another scene";
+        internal const string InputManagerPersistsTitle = "Rewired Input Manager survives scene loads";
+
         public static void Run(List<AuditResult> results, RewiredInputManager manager)
         {
             var inputManager = DefaultSetupGenerator.FindInputManagerInScene();
+
+            // With a gameplay scene open, every scene check would report "missing" and offer to create a second manager
+            // in the wrong scene. Point at the scene that holds it and run only the project-wide checks.
+            if (manager == null && inputManager == null && TryReportManagerElsewhere(results))
+            {
+                RunProjectChecks(results, null);
+                return;
+            }
+
             RewiredHelperAudit.Add(results, Category, "Rewired Input Manager in the scene", inputManager != null,
                 "Found in the open scene.", "Missing: no Rewired input will be processed.",
                 "Creates Rewired's native Input Manager GameObject with a default configuration.",
@@ -42,9 +61,10 @@ namespace Wagenheimer.RewiredHelper.Editor
                 "Creates an Event System using Rewired's RewiredStandaloneInputModule.", "Create Event System",
                 DefaultSetupGenerator.EnsureRewiredEventSystem);
 
+            CheckInputManagerPersists(results, inputManager);
             CheckEventSystemActions(results);
+            CheckHelperActions(results, inputManager);
             CheckDuplicateEventSystems(results);
-            CheckRewiredInputModulePatch(results);
             CheckCanvas(results);
             CheckLegacyComponent(results, manager);
 
@@ -55,6 +75,14 @@ namespace Wagenheimer.RewiredHelper.Editor
                 CheckRuntimeConfiguration(results, manager);
             }
 
+            RunProjectChecks(results, manager);
+            CheckOnScreenKeyboard(results, manager);
+        }
+
+        /// <summary>Checks that read project files rather than the open scene, so they hold whichever scene is open.</summary>
+        private static void RunProjectChecks(List<AuditResult> results, RewiredInputManager manager)
+        {
+            CheckRewiredInputModulePatch(results);
             CheckProjectCursorCode(results);
             CheckProjectInputCode(results);
             CheckProjectLegacyInputReachability(results);
@@ -64,7 +92,83 @@ namespace Wagenheimer.RewiredHelper.Editor
 
             CheckGlyphs(results, manager);
             CheckI2(results);
-            CheckOnScreenKeyboard(results, manager);
+        }
+
+        private static bool TryReportManagerElsewhere(List<AuditResult> results)
+        {
+            var path = RewiredSceneLocator.FindManagerScenePath();
+            if (path == null || RewiredSceneLocator.IsOpen(path)) return false;
+
+            var open = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            results.Add(new AuditResult
+            {
+                Category = Category,
+                Title = ManagerElsewhereTitle,
+                Severity = AuditSeverity.Info,
+                Detail = $"The open scene '{(string.IsNullOrEmpty(open.name) ? "Untitled" : open.name)}' has no RewiredInputManager; it lives in " +
+                         $"'{path}'. Scene checks (Event System, cursor, pause screen, keyboard) are skipped here; only project-wide checks ran.",
+                FixHint = "Open that scene and run the audit again to check its setup.",
+                FixLabel = "Open " + Path.GetFileNameWithoutExtension(path),
+                Fix = () => RewiredSceneLocator.Open(path),
+                Target = AssetDatabase.LoadAssetAtPath<SceneAsset>(path),
+                AffectsOtherScenes = true
+            });
+            return true;
+        }
+
+        /// <summary>
+        /// Games that load scenes in Single mode unload the scene holding the Input Manager. Rewired keeps it with its own
+        /// Don't Destroy On Load option; on a child that call is ignored and it survives only through its root.
+        /// </summary>
+        private static void CheckInputManagerPersists(List<AuditResult> results, Component inputManager)
+        {
+            if (inputManager == null) return;
+
+            bool? ddol;
+            using (var so = new SerializedObject(inputManager))
+            {
+                var p = so.FindProperty("_dontDestroyOnLoad");
+                ddol = p != null && p.propertyType == SerializedPropertyType.Boolean ? p.boolValue : (bool?)null;
+            }
+            if (ddol == null) return;
+
+            var root = inputManager.transform.root;
+            var nested = root != inputManager.transform;
+            RewiredHelperAudit.Add(results, Category, InputManagerPersistsTitle, ddol.Value,
+                nested
+                    ? $"Don't Destroy On Load is on, but the manager is inside '{root.name}': Unity ignores it on a child, so it lives and dies with " +
+                      $"'{root.name}'. Fine when that object persists (a DontDestroyOnLoad singleton); otherwise make the manager a root object."
+                    : "Root object with Don't Destroy On Load on: it survives scene loads.",
+                "Don't Destroy On Load is off: the first Single-mode scene load destroys the Input Manager and all input stops.",
+                "Turns on the Input Manager's Don't Destroy On Load option.", "Turn On", () =>
+                {
+                    if (inputManager == null) return;
+                    using var so = new SerializedObject(inputManager);
+                    so.FindProperty("_dontDestroyOnLoad").boolValue = true;
+                    so.ApplyModifiedProperties();
+                    UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(inputManager.gameObject.scene);
+                });
+        }
+
+        /// <summary>
+        /// RewiredInputManager reads MenuButton/BackButton (Escape routing, gamepad Start/B) and MouseLeftButton (tap-to-resume,
+        /// "any button"). A project whose Input Manager lacks them gets no gamepad Escape and no resume by button.
+        /// </summary>
+        private static void CheckHelperActions(List<AuditResult> results, Component inputManager)
+        {
+            if (inputManager == null) return;
+
+            var available = RewiredUiActionsSetup.ReadActionNames(inputManager);
+            if (available == null) return;
+
+            var missing = RewiredUiActionsSetup.HelperActionNames.Where(n => !available.Contains(n)).ToList();
+            RewiredHelperAudit.Add(results, Category, HelperActionsTitle, missing.Count == 0,
+                "MenuButton, BackButton and MouseLeftButton are defined.",
+                $"Missing: {string.Join(", ", missing)}. RewiredInputManager reads them for gamepad Escape (Start/B), tap-to-resume and " +
+                "'press any button'; without them those inputs do nothing.",
+                "Creates the missing actions and binds them on the Gamepad Template: MenuButton = Start, BackButton = B, " +
+                "MouseLeftButton = A. Bind the mouse button in Rewired's editor if you need it. Existing actions are never modified.",
+                "Create Helper Actions", () => RewiredUiActionsSetup.EnsureHelperActions(inputManager), AuditSeverity.Warning);
         }
 
         /// <summary>
@@ -100,7 +204,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                        "Dialogs.ShowDialog(dialog);\n" +
                        "dialogs now resolve to Wagenheimer.RewiredHelper.UI.Dialogs",
                 FixLabel = "Migrate to GameDialog",
-                Fix = LegacyDialogMigrator.Migrate
+                Fix = LegacyDialogMigrator.Migrate,
+                RequiresConfirmation = true
             });
         }
 
@@ -137,7 +242,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                 FixHint = "Migrate: repoints every scene/prefab reference to the package component (same fields), deletes the " +
                           "old scripts and adds 'using Wagenheimer.RewiredHelper;' where needed. Commit first.",
                 FixLabel = "Migrate to package components",
-                Fix = LegacyComponentMigrator.Migrate
+                Fix = LegacyComponentMigrator.Migrate,
+                RequiresConfirmation = true
             });
         }
 
@@ -174,8 +280,9 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Code = "RewiredInputManager.SetGlobalConfiguration(modalStack: new MyModalStack());\n" +
                        "// Escape -> top dialog EscapeButton, Return -> top dialog OkButton, gamepad Menu/Back included",
                 Target = hits[0].Asset,
-                FixLabel = "Desativar Input Legado (MainBase)",
-                Fix = () => RewiredLegacyInputMigrator.MigrateHits(hits),
+                FixLabel = "Comment Out Legacy Input…",
+                Fix = () => RewiredLegacyInputMigrator.MigrateWithConfirmation(hits),
+                RequiresConfirmation = true,
                 Prompt = RewiredLegacyInputMigrator.BuildAiPrompt(hits)
             };
             results.Add(result);
@@ -194,7 +301,7 @@ namespace Wagenheimer.RewiredHelper.Editor
 
             if (hits.Count == 0)
             {
-                RewiredHelperAudit.Add(results, Category, "Legacy Input is reachable by every device", true,
+                RewiredHelperAudit.Add(results, Category, GamepadReachableTitle, true,
                     "No script under Assets reads mouse/keyboard-only Input APIs.", null, null, null, null, AuditSeverity.Info);
                 return;
             }
@@ -203,7 +310,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             results.Add(new AuditResult
             {
                 Category = Category,
-                Title = "Legacy Input that a gamepad cannot reach",
+                Title = GamepadReachableTitle,
                 Severity = AuditSeverity.Warning,
                 Detail = $"{hits.Count} line(s) in {files} script(s) read UnityEngine.Input directly (" +
                          string.Join(", ", hits.Take(3).Select(h => h.ScriptName + ":" + h.Line)) +
@@ -231,7 +338,7 @@ namespace Wagenheimer.RewiredHelper.Editor
 
             if (files.Count == 0)
             {
-                RewiredHelperAudit.Add(results, Category, "Custom Cursor option follows the input device", true,
+                RewiredHelperAudit.Add(results, Category, CursorOptionTitle, true,
                     "No Options script exposes the preference without reacting to the active device.",
                     null, null, null, null, AuditSeverity.Info);
                 return;
@@ -240,7 +347,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             results.Add(new AuditResult
             {
                 Category = Category,
-                Title = "Custom Cursor option is not hidden on gamepad",
+                Title = CursorOptionTitle,
                 Severity = AuditSeverity.Warning,
                 Detail = $"{files.Count} script(s) expose the custom cursor preference to a Toggle but never look at the " +
                          "active device (" + string.Join(", ", files.Take(3).Select(f => Path.GetFileName(f))) + "). " +
@@ -315,7 +422,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             var names = RewiredUiActionsSetup.NamesFromModule(module);
             var missing = names.Values.Where(name => !available.Contains(name)).Distinct().ToList();
 
-            RewiredHelperAudit.Add(results, Category, "Rewired actions used by the Event System exist", missing.Count == 0,
+            RewiredHelperAudit.Add(results, Category, EventSystemActionsTitle, missing.Count == 0,
                 "Every action the input module reads is defined in the Rewired Input Manager.",
                 $"The Event System's input module reads {string.Join(", ", missing)}, but the Rewired Input Manager has no such action(s): " +
                 "gamepad/keyboard menu navigation and Submit/Cancel cannot work.",
@@ -332,6 +439,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 $"{count} Event Systems in the open scene: Unity logs 'There can be only one active Event System'.",
                 "Keeps only the Event System running Rewired's input module, in every scene of the project.",
                 "Remove Duplicates (All Scenes)", DefaultSetupGenerator.RemoveDuplicateEventSystemsInAllScenes, AuditSeverity.Warning);
+            RewiredHelperAudit.MarkLast(results, affectsOtherScenes: true);
         }
 
         /// <summary>
@@ -381,7 +489,40 @@ namespace Wagenheimer.RewiredHelper.Editor
                 RewiredHelperAudit.Add(results, Category, "Custom cursor texture assigned", manager.CursorTexture != null,
                     "Cursor Texture assigned.", "Custom Cursor Enabled is on, but no Cursor Texture is assigned.",
                     "Assign a Read/Write, uncompressed, no-mipmap texture to Cursor Texture.", failSeverity: AuditSeverity.Warning);
+
+                CheckCursorImport(results, manager.CursorTexture);
             }
+        }
+
+        /// <summary>Cursor.SetCursor needs the pixels on the CPU: Read/Write on, no compression, no mipmaps.</summary>
+        private static void CheckCursorImport(List<AuditResult> results, Texture2D texture)
+        {
+            var path = texture != null ? AssetDatabase.GetAssetPath(texture) : null;
+            if (string.IsNullOrEmpty(path) || !(AssetImporter.GetAtPath(path) is TextureImporter importer)) return;
+
+            var problems = new List<string>();
+            if (!importer.isReadable) problems.Add("Read/Write is off");
+            if (importer.textureCompression != TextureImporterCompression.Uncompressed) problems.Add("it is compressed");
+            if (importer.mipmapEnabled) problems.Add("it has mipmaps");
+
+            RewiredHelperAudit.Add(results, Category, CursorImportTitle, problems.Count == 0,
+                "Read/Write, uncompressed, no mipmaps.",
+                $"'{path}': {string.Join(", ", problems)}. The OS cursor cannot read the pixels, so the custom cursor falls back to the default arrow.",
+                "Turns on Read/Write, sets compression to None and disables mipmaps on the cursor texture, then reimports it.",
+                "Fix Import Settings", () => FixCursorImport(path), AuditSeverity.Warning);
+
+            var last = results[results.Count - 1];
+            last.Target = texture;
+            results[results.Count - 1] = last;
+        }
+
+        private static void FixCursorImport(string path)
+        {
+            if (!(AssetImporter.GetAtPath(path) is TextureImporter importer)) return;
+            importer.isReadable = true;
+            importer.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.mipmapEnabled = false;
+            importer.SaveAndReimport();
         }
 
         /// <summary>
@@ -398,6 +539,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 null, $"'{manager.gameObject.name}' still uses the old 'RewiredHelper' class name (a compatibility subclass of RewiredInputManager).",
                 "Swaps the component's script reference to RewiredInputManager in place: same data, no reference to this GameObject breaks.",
                 "Migrate to RewiredInputManager", RewiredLegacyMigrator.MigrateOpenScenes, AuditSeverity.Warning);
+            RewiredHelperAudit.MarkLast(results, requiresConfirmation: true);
         }
 
         private static void CheckRuntimeConfiguration(List<AuditResult> results, RewiredInputManager manager)
@@ -567,7 +709,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             {
                 if (!hasKeyboard)
                 {
-                    RewiredHelperAudit.Add(results, Category, "On-Screen Keyboard for gamepad text input", false, string.Empty,
+                    RewiredHelperAudit.Add(results, Category, OnScreenKeyboardTitle, false, string.Empty,
                         "No TMP_InputField in the open scene, so none is needed here. If your forms live in prefabs or other scenes " +
                         "(e.g. the persistent Main/bootstrap scene), add the on-screen keyboard to the scene that shows them.",
                         "Builds a plain QWERTY keyboard in this scene; shown automatically for any TMP_InputField selected with a gamepad.",
@@ -577,7 +719,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 return;
             }
 
-            RewiredHelperAudit.Add(results, Category, "On-Screen Keyboard for gamepad text input", hasKeyboard,
+            RewiredHelperAudit.Add(results, Category, OnScreenKeyboardTitle, hasKeyboard,
                 $"Found, covering all {inputFields} TMP_InputField(s) in the scene.",
                 $"{inputFields} TMP_InputField(s) in the scene but no RewiredOnScreenKeyboard: a gamepad or Steam Deck " +
                 "player has no way to type (fails Valve's Deck Verified on-screen-keyboard requirement).",

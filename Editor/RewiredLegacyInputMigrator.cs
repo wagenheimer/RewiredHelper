@@ -50,25 +50,31 @@ namespace Wagenheimer.RewiredHelper.Editor
             RegexOptions.Compiled);
 
         [MenuItem(MenuPath, priority = RewiredHelperMenu.MigrateLegacyMainInputPriority)]
-        public static void MenuMigrateProject()
+        public static void MenuMigrateProject() => MigrateWithConfirmation(ProjectInputScanner.FindRawInput());
+
+        /// <summary>
+        /// Lists the files that will change and asks before rewriting any of them. Used by the menu and by the
+        /// Setup Audit fix button, so a script is never edited without the user seeing which ones first.
+        /// </summary>
+        public static void MigrateWithConfirmation(List<InputCodeHit> hits)
         {
-            var hits = ProjectInputScanner.FindRawInput();
-            if (hits.Count == 0)
+            if (hits == null || hits.Count == 0)
             {
                 EditorUtility.DisplayDialog("Rewired Helper",
-                    "Nenhum script com leitura manual de Escape/Return encontrado em Assets/.\n" +
-                    "O projeto já está limpo e o RewiredInputManager gerencia as entradas.", "OK");
+                    "No script under Assets reads Escape/Return by hand: RewiredInputManager already owns them.", "OK");
                 return;
             }
 
             var filePaths = hits.Select(h => h.Path).Distinct().ToList();
-            if (!EditorUtility.DisplayDialog("Migrar Input Legado (MainBase / Main)",
-                    $"Foram detectadas leituras manuais de Escape/Return em {filePaths.Count} arquivo(s):\n\n" +
-                    string.Join("\n", filePaths.Take(5).Select(p => "• " + Path.GetFileName(p))) +
-                    (filePaths.Count > 5 ? $"\n... e mais {filePaths.Count - 5} arquivo(s)" : "") + "\n\n" +
-                    "O RewiredHelper já gerencia o fechamento de modais e botões de escape/return automaticamente.\n" +
-                    "Deseja comentar os blocos manuais redundantes nestes arquivos? (Um backup .bak será criado para cada um).",
-                    "Migrar", "Cancelar"))
+            if (!EditorUtility.DisplayDialog("Comment Out Legacy Escape/Return Input",
+                    $"{filePaths.Count} script(s) read Escape/Return directly:\n\n" +
+                    string.Join("\n", filePaths.Take(8).Select(p => "\u2022 " + Path.GetFileName(p))) +
+                    (filePaths.Count > 8 ? $"\n\u2026 and {filePaths.Count - 8} more" : "") + "\n\n" +
+                    "RewiredInputManager already closes modals and presses EscapeButton/ReturnEscapeEvent for keyboard and gamepad, " +
+                    "so these blocks fire the same button twice.\n\n" +
+                    "The standard blocks are commented out (not deleted). A copy of each original file goes to " +
+                    BackupRoot + "/.",
+                    "Comment Out", "Cancel"))
                 return;
 
             MigrateHits(hits);
@@ -91,9 +97,9 @@ namespace Wagenheimer.RewiredHelper.Editor
                 migratedText = LegacyMainBaseBlock.Replace(migratedText, m =>
                 {
                     string ind = m.Groups["indent"].Value;
-                    return $"{ind}// [RewiredHelper Migration] O tratamento manual de Escape e Return foi desativado aqui.\n" +
-                           $"{ind}// O RewiredInputManager.Routing já gerencia automaticamente fechamento de modais (Dialogs.Modals),\n" +
-                           $"{ind}// botões EscapeButton e eventos ReturnEscapeEvent tanto para teclado quanto para gamepads.\n" +
+                    return $"{ind}// [RewiredHelper Migration] Manual Escape/Return handling disabled here.\n" +
+                           $"{ind}// RewiredInputManager already closes modals (Dialogs.Modals) and presses EscapeButton /\n" +
+                           $"{ind}// ReturnEscapeEvent for both keyboard and gamepad.\n" +
                            $"{ind}/*\n{m.Value}\n{ind}*/";
                 });
                 changed = true;
@@ -104,9 +110,9 @@ namespace Wagenheimer.RewiredHelper.Editor
                 migratedText = LegacyEscapeReturnPair.Replace(migratedText, m =>
                 {
                     string ind = m.Groups["indent"].Value;
-                    return $"{ind}// [RewiredHelper Migration] O tratamento manual de Escape e Return foi desativado aqui.\n" +
-                           $"{ind}// O RewiredInputManager.Routing já gerencia automaticamente fechamento de modais (Dialogs.Modals),\n" +
-                           $"{ind}// botões EscapeButton e eventos ReturnEscapeEvent tanto para teclado quanto para gamepads.\n" +
+                    return $"{ind}// [RewiredHelper Migration] Manual Escape/Return handling disabled here.\n" +
+                           $"{ind}// RewiredInputManager already closes modals (Dialogs.Modals) and presses EscapeButton /\n" +
+                           $"{ind}// ReturnEscapeEvent for both keyboard and gamepad.\n" +
                            $"{ind}/*\n{m.Value}\n{ind}*/";
                 });
                 changed = true;
@@ -119,7 +125,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                     migratedText = LegacyEscapeBlock.Replace(migratedText, m =>
                     {
                         string ind = m.Groups["indent"].Value;
-                        return $"{ind}// [RewiredHelper Migration] Escape manual desativado (gerenciado pelo RewiredInputManager):\n" +
+                        return $"{ind}// [RewiredHelper Migration] Manual Escape disabled (handled by RewiredInputManager):\n" +
                                $"{ind}/*\n{m.Value}\n{ind}*/";
                     });
                     changed = true;
@@ -130,7 +136,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                     migratedText = LegacyReturnBlock.Replace(migratedText, m =>
                     {
                         string ind = m.Groups["indent"].Value;
-                        return $"{ind}// [RewiredHelper Migration] Return manual desativado (gerenciado pelo RewiredInputManager):\n" +
+                        return $"{ind}// [RewiredHelper Migration] Manual Return disabled (handled by RewiredInputManager):\n" +
                                $"{ind}/*\n{m.Value}\n{ind}*/";
                     });
                     changed = true;
@@ -140,57 +146,67 @@ namespace Wagenheimer.RewiredHelper.Editor
             return changed;
         }
 
+        /// <summary>Backups live in Library so Unity never imports them as assets (a .bak under Assets gets a .meta and shows up in the Project).</summary>
+        internal const string BackupRoot = "Library/RewiredHelper/Backups";
+
+        /// <summary>Where the original of <paramref name="assetPath"/> is copied before a migration run stamped <paramref name="stamp"/>.</summary>
+        internal static string BackupPathFor(string assetPath, string stamp)
+        {
+            var relative = assetPath.Replace('\\', '/');
+            var projectRoot = Path.GetDirectoryName(Application.dataPath)?.Replace('\\', '/') + "/";
+            if (relative.StartsWith(projectRoot, StringComparison.OrdinalIgnoreCase)) relative = relative.Substring(projectRoot.Length);
+            return $"{BackupRoot}/{stamp}/{relative}";
+        }
+
         /// <summary>
-        /// Migrates all files identified by <paramref name="hits"/>.
-        /// Creates a <c>.bak</c> copy and refreshes the AssetDatabase.
+        /// Migrates all files identified by <paramref name="hits"/> without asking (automation and tests).
+        /// Copies each original under <see cref="BackupRoot"/> and refreshes the AssetDatabase.
         /// </summary>
         public static void MigrateHits(List<InputCodeHit> hits)
         {
             if (hits == null || hits.Count == 0) return;
 
-            var paths = hits.Select(h => h.Path).Distinct().ToList();
+            var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
             var migratedFiles = new List<string>();
+            string backupFolder = null;
 
-            foreach (var path in paths)
+            foreach (var path in hits.Select(h => h.Path).Distinct())
             {
                 if (!File.Exists(path)) continue;
 
                 try
                 {
                     string text = File.ReadAllText(path);
-                    if (TryMigrateScriptText(text, out string newText))
-                    {
-                        // Backup
-                        File.Copy(path, path + ".bak", true);
-                        File.WriteAllText(path, newText);
-                        migratedFiles.Add(Path.GetFileName(path));
-                    }
-                    else
-                    {
-                        // Fallback: If it couldn't find a known multi-line block, add the ignore-input marker
-                        // so audit passes if desired, or skip.
-                    }
+                    if (!TryMigrateScriptText(text, out string newText)) continue;
+
+                    var backup = BackupPathFor(path, stamp);
+                    Directory.CreateDirectory(Path.GetDirectoryName(backup));
+                    File.Copy(path, backup, true);
+                    backupFolder = $"{BackupRoot}/{stamp}";
+
+                    File.WriteAllText(path, newText);
+                    migratedFiles.Add(Path.GetFileName(path));
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogError($"[RewiredHelper] Falha ao migrar arquivo '{path}': {ex.Message}");
+                    Debug.LogError($"[RewiredHelper] Could not migrate '{path}': {ex.Message}");
                 }
             }
 
             if (migratedFiles.Count > 0)
             {
                 AssetDatabase.Refresh();
-                EditorUtility.DisplayDialog("Migração Concluída",
-                    $"Input manual de Escape/Return comentado com sucesso em:\n• " +
-                    string.Join("\n• ", migratedFiles) +
-                    "\n\nArquivos de backup (.bak) foram criados.\n" +
-                    "O RewiredInputManager agora é a única fonte que processa Escape e Return.", "OK");
+                Debug.Log($"[RewiredHelper] Commented out legacy Escape/Return input in {string.Join(", ", migratedFiles)}. Originals: {backupFolder}");
+                if (!Application.isBatchMode)
+                    EditorUtility.DisplayDialog("Legacy Input Commented Out",
+                        "Manual Escape/Return handling commented out in:\n\u2022 " + string.Join("\n\u2022 ", migratedFiles) +
+                        $"\n\nOriginals saved in {backupFolder}.\nRewiredInputManager is now the only thing handling Escape and Return.", "OK");
             }
-            else
+            else if (!Application.isBatchMode)
             {
                 EditorUtility.DisplayDialog("Rewired Helper",
-                    "Nenhum bloco de código padrão do MainBase foi substituído automaticamente.\n" +
-                    "Use o prompt para IA (ícone 🤖 no Dashboard) para ajustar scripts com lógica customizada.", "OK");
+                    "No standard MainBase-style block was found to comment out automatically.\n" +
+                    "Use the AI prompt (\U0001F916 in the Dashboard) for scripts with custom logic.", "OK");
             }
         }
 

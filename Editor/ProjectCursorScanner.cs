@@ -53,8 +53,14 @@ namespace Wagenheimer.RewiredHelper.Editor
                 return hits;
             }
 
+            var ignoredPrefixes = ProjectInputScanner.ReadIgnoredPathPrefixes();
+
             foreach (string path in scripts)
             {
+                // Same filters as the input scans: shared scan scope, /Editor/ folders and RewiredHelperIgnore.txt.
+                if (!ScanScopeBridge.IsOwned(path)) continue;
+                if (ProjectInputScanner.IsIgnoredPath(path, ignoredPrefixes)) continue;
+
                 string text;
                 try
                 {
@@ -76,7 +82,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 string[] lines = text.Split('\n');
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    if (!CursorWrite.IsMatch(lines[i])) continue;
+                    if (!IsCursorWriteLine(lines[i])) continue;
 
                     hits.Add(new CursorCodeHit
                     {
@@ -91,5 +97,9 @@ namespace Wagenheimer.RewiredHelper.Editor
 
             return hits;
         }
+
+        /// <summary>Pure rule for one source line: a cursor write that is not inside a line comment.</summary>
+        public static bool IsCursorWriteLine(string line) =>
+            ProjectInputScanner.IsInCode(line, CursorWrite.Match(line ?? string.Empty));
     }
 }

@@ -118,5 +118,28 @@ namespace Wagenheimer.RewiredHelper.Tests
             Assert.IsFalse(ProjectInputScanner.IsIgnoredPath("Assets/_Game/Scripts/Board.cs", new[] { "Assets/EasyTouchBundle/" }));
             Assert.IsFalse(ProjectInputScanner.IsIgnoredPath(null, null));
         }
+
+        [TestCase("if (Input.GetKeyDown(KeyCode.Escape)) Close();", true)]
+        [TestCase("    if (Input.GetButtonDown(\"Cancel\")) Back();", true)]
+        [TestCase("// if (Input.GetKeyDown(KeyCode.Escape)) Close();", false)]
+        [TestCase("    //if (Input.GetKeyDown(KeyCode.Return)) Ok();", false)]
+        [TestCase(" * Input.GetKeyDown(KeyCode.Escape) in a doc comment", false)]
+        [TestCase("Close(); // was Input.GetKeyDown(KeyCode.Escape)", false)]
+        [TestCase(null, false)]
+        public void RawInput_IgnoresCommentedOutCode(string line, bool expected)
+        {
+            // The "Comment Out Legacy Input" fix must clear its own warning.
+            Assert.AreEqual(expected, ProjectInputScanner.IsRawInputLine(line));
+        }
+
+        [TestCase("Cursor.visible = false;", true)]
+        [TestCase("UnityEngine.Cursor.SetCursor(tex, Vector2.zero, CursorMode.Auto);", true)]
+        [TestCase("// Cursor.visible = false;", false)]
+        [TestCase("Hide(); // Cursor.visible = false;", false)]
+        [TestCase("bool shown = Cursor.visible;", false)]
+        public void CursorWrite_IgnoresCommentsAndReads(string line, bool expected)
+        {
+            Assert.AreEqual(expected, ProjectCursorScanner.IsCursorWriteLine(line));
+        }
     }
 }

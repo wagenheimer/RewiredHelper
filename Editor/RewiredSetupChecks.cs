@@ -259,7 +259,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             if (hits.Count == 0)
             {
                 RewiredHelperAudit.Add(results, Category, "Escape/Return are owned by the helper", true,
-                    "No script under Assets reads Escape/Return/Submit with legacy Input.",
+                    "No script in the scan scope (" + ScanScopeBridge.Describe() + ") reads Escape/Return/Submit with legacy Input.",
                     null, null, null, null, AuditSeverity.Info);
                 return;
             }
@@ -283,7 +283,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                 FixLabel = "Comment Out Legacy Input…",
                 Fix = () => RewiredLegacyInputMigrator.MigrateWithConfirmation(hits),
                 RequiresConfirmation = true,
-                Prompt = RewiredLegacyInputMigrator.BuildAiPrompt(hits)
+                Prompt = RewiredLegacyInputMigrator.BuildAiPrompt(hits),
+                ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path)
             };
             results.Add(result);
         }
@@ -302,7 +303,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             if (hits.Count == 0)
             {
                 RewiredHelperAudit.Add(results, Category, GamepadReachableTitle, true,
-                    "No script under Assets reads mouse/keyboard-only Input APIs.", null, null, null, null, AuditSeverity.Info);
+                    "No script in the scan scope (" + ScanScopeBridge.Describe() + ") reads mouse/keyboard-only Input APIs.", null, null, null, null, AuditSeverity.Info);
                 return;
             }
 
@@ -324,7 +325,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                        "// World clicks: raycast from RewiredInputManager.RewiredMousePosition\n" +
                        "// UI: Button + Rewired UI actions (UISubmit/UICancel)",
                 Target = hits[0].Asset,
-                Prompt = RewiredInputAuditPrompts.BuildGamepadReachabilityPrompt(hits)
+                Prompt = RewiredInputAuditPrompts.BuildGamepadReachabilityPrompt(hits),
+                ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path)
             });
         }
 
@@ -360,7 +362,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Code = "var v = toggle.gameObject.AddComponent<InputVisibilityController>();\n" +
                        "v.SetVisibilityMode(InputVisibilityController.VisibilityMode.ShowOnMouseOrKeyboardHideOnJoystickOrTouch);",
                 Target = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(files[0]),
-                Prompt = RewiredInputAuditPrompts.BuildCustomCursorOptionPrompt(files)
+                Prompt = RewiredInputAuditPrompts.BuildCustomCursorOptionPrompt(files),
+                ScopeFolder = ScanScopeBridge.FolderOf(files[0])
             });
         }
 
@@ -376,7 +379,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             if (hits.Count == 0)
             {
                 RewiredHelperAudit.Add(results, Category, "Cursor is owned by the helper", true,
-                    "No script under Assets writes Cursor.visible/Cursor.SetCursor.",
+                    "No script in the scan scope (" + ScanScopeBridge.Describe() + ") writes Cursor.visible/Cursor.SetCursor.",
                     null, null, null, null, AuditSeverity.Info);
                 return;
             }
@@ -386,8 +389,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Category = Category,
                 Title = "Project code changes the OS cursor directly",
                 Severity = AuditSeverity.Warning,
-                Detail = hits.Count + " script(s) write Cursor.visible or Cursor.SetCursor (" +
-                         string.Join(", ", hits.Take(3).Select(h => h.ScriptName)) + "). " +
+                Detail = $"{hits.Count} line(s) in {hits.Select(h => h.Path).Distinct().Count()} script(s) write Cursor.visible or Cursor.SetCursor (" +
+                         string.Join(", ", hits.Take(3).Select(h => h.ScriptName + ":" + h.Line)) + (hits.Count > 3 ? ", ..." : "") + "). " +
                          "The helper decides cursor visibility for the active input device, so a direct toggle can " +
                          "leave two pointers on screen (game cursor + OS cursor) or none after switching devices.",
                 FixHint = "Keep the player preference in the game, but let the helper apply it: assign " +
@@ -395,7 +398,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                           "For a deliberate fallback that only runs without the helper, add the comment " +
                           "'rewired-helper: ignore-cursor' to the file.",
                 Code = "manager.UseProjectCustomCursor = customCursorEnabled;\nmanager.RefreshCursor();",
-                Target = hits[0].Asset
+                Target = hits[0].Asset,
+                ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path)
             });
         }
 

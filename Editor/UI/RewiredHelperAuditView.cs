@@ -74,6 +74,13 @@ namespace Wagenheimer.RewiredHelper.Editor
             actionsRow.Add(RewiredHelperUIStyle.CreateButton("All", () => SetFilter(null)));
             actionsRow.Add(RewiredHelperUIStyle.CreateButton("✕ Fails Only", () => SetFilter(AuditSeverity.Fail)));
             actionsRow.Add(RewiredHelperUIStyle.CreateButton("⚠ Warnings Only", () => SetFilter(AuditSeverity.Warning)));
+            if (ScanScopeBridge.IsAvailable)
+            {
+                var scopeBtn = RewiredHelperUIStyle.CreateButton("📁 Scan Scope…", ScanScopeBridge.OpenSettings);
+                scopeBtn.tooltip = $"Code checks only read scripts in: {ScanScopeBridge.Describe()}. " +
+                                   "Change it in Project Settings → Wagenheimer → Scan Scope (shared by every Wagenheimer package).";
+                actionsRow.Add(scopeBtn);
+            }
             headerCard.Add(actionsRow);
 
             var copyRow = Row();
@@ -238,8 +245,36 @@ namespace Wagenheimer.RewiredHelper.Editor
             var trailing = new List<VisualElement> { CreateIconButton("📋", "Copy this finding.", () => FormatFinding(item)) };
             if (!string.IsNullOrEmpty(item.Prompt))
                 trailing.Add(CreateIconButton("🤖", "Copy an AI prompt that fixes this finding.", () => item.Prompt));
+            if (!string.IsNullOrEmpty(item.ScopeFolder) && ScanScopeBridge.IsAvailable)
+                trailing.Add(CreateIgnoreFolderButton(item.ScopeFolder));
 
             return RewiredInspectorWidgets.CreateCheckRow(item, RunAudit, trailing);
+        }
+
+        /// <summary>Excludes the folder from every Wagenheimer code check (shared scan scope), then re-runs the audit.</summary>
+        private Button CreateIgnoreFolderButton(string folder)
+        {
+            var button = new Button(() =>
+            {
+                if (!UnityEditor.EditorUtility.DisplayDialog("Ignore Folder",
+                        $"Exclude '{folder}' from every Wagenheimer code check?\n\nYou can undo it in Project Settings → Wagenheimer → Scan Scope.",
+                        "Ignore Folder", "Cancel"))
+                    return;
+
+                ScanScopeBridge.ExcludeFolder(folder);
+                RunAudit();
+            })
+            {
+                tooltip = $"Ignore {folder} in every Wagenheimer code check (Project Settings → Wagenheimer → Scan Scope)."
+            };
+            RewiredHelperUIStyle.ApplyIconText(button, "🚫");
+            button.AddToClassList("rh-toolbar-btn");
+            button.style.width = IconButtonWidth;
+            button.style.marginLeft = 4;
+            button.style.marginRight = 0;
+            button.style.paddingLeft = 0;
+            button.style.paddingRight = 0;
+            return button;
         }
 
         private static readonly Color Muted = new Color(0.6f, 0.64f, 0.7f);

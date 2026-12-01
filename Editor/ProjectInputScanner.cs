@@ -76,9 +76,28 @@ namespace Wagenheimer.RewiredHelper.Editor
 
         public static List<InputCodeHit> FindRawInput(int maxHits = 20)
         {
-            return Scan(
-                line => RawInput.IsMatch(line),
-                maxHits, preFilter: "Input", ignoreMarkers: new[] { IgnoreMarker });
+            return Scan(IsRawInputLine, maxHits, preFilter: "Input", ignoreMarkers: new[] { IgnoreMarker });
+        }
+
+        /// <summary>
+        /// Pure, unit-tested rule: an Escape/Return/Submit/Cancel read in live code. Commented-out lines do not count,
+        /// otherwise the "Comment Out Legacy Input" fix would leave the warning standing after it ran.
+        /// </summary>
+        public static bool IsRawInputLine(string line) => IsInCode(line, RawInput.Match(line ?? string.Empty));
+
+        /// <summary>True when <paramref name="match"/> succeeded outside a comment on <paramref name="line"/>.</summary>
+        internal static bool IsInCode(string line, Match match)
+        {
+            if (string.IsNullOrEmpty(line) || match == null || !match.Success) return false;
+
+            string trimmed = line.TrimStart();
+            if (trimmed.StartsWith("//", StringComparison.Ordinal) ||
+                trimmed.StartsWith("*", StringComparison.Ordinal) ||
+                trimmed.StartsWith("/*", StringComparison.Ordinal))
+                return false;
+
+            int comment = line.IndexOf("//", StringComparison.Ordinal);
+            return comment < 0 || match.Index < comment;
         }
 
         /// <summary>
@@ -103,16 +122,10 @@ namespace Wagenheimer.RewiredHelper.Editor
             api = null;
             if (string.IsNullOrEmpty(line)) return false;
 
-            string trimmed = line.TrimStart();
-            if (trimmed.StartsWith("//", StringComparison.Ordinal) ||
-                trimmed.StartsWith("*", StringComparison.Ordinal) ||
-                trimmed.StartsWith("/*", StringComparison.Ordinal))
-                return false;
-
             if (RawInput.IsMatch(line)) return false;
 
             var match = LegacyInput.Match(line);
-            if (!match.Success) return false;
+            if (!IsInCode(line, match)) return false;
 
             api = match.Groups["api"].Value;
             return true;
@@ -204,6 +217,8 @@ namespace Wagenheimer.RewiredHelper.Editor
 
             foreach (string path in scripts)
             {
+                // Shared Wagenheimer scan scope (Project Settings → Wagenheimer → Scan Scope): third-party code is not ours to fix.
+                if (!ScanScopeBridge.IsOwned(path)) continue;
                 if (IsIgnoredPath(path, ignoredPrefixes)) continue;
 
                 string text;
@@ -236,7 +251,7 @@ namespace Wagenheimer.RewiredHelper.Editor
         }
 
         /// <summary>Prefixes from <see cref="IgnoreFile"/>, plus the always-ignored Rewired asset folder.</summary>
-        private static List<string> ReadIgnoredPathPrefixes()
+        internal static List<string> ReadIgnoredPathPrefixes()
         {
             var prefixes = new List<string>(DefaultIgnoredPrefixes);
 

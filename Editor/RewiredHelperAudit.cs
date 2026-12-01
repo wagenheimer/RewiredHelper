@@ -53,6 +53,12 @@ namespace Wagenheimer.RewiredHelper.Editor
 
         /// <summary>The fix opens or edits scenes other than the open one: never part of "Fix All".</summary>
         public bool AffectsOtherScenes;
+
+        /// <summary>
+        /// Folder of the first offending file for checks that read the project's own code. When set, the Audit
+        /// offers "Ignore this folder", which excludes it from every Wagenheimer code check (shared scan scope).
+        /// </summary>
+        public string ScopeFolder;
     }
 
     /// <summary>

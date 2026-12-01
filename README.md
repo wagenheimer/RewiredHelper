@@ -602,6 +602,15 @@ breaks. For a project-wide sweep (every scene and prefab, not just the open scen
 
 ---
 
+## Scan Scope
+
+The code checks (raw Escape/Return reads, gamepad-unreachable input, cursor writes, the Custom Cursor option) only read
+the project's own scripts: the shared scan scope in **Project Settings → Wagenheimer → Scan Scope** (Package Hub 1.7+),
+which defaults to `Assets/_Game` when it exists. Each finding that points at a file has a 🚫 button that excludes its
+folder, and the Audit header has a **📁 Scan Scope…** button. Commented-out code never counts, so *Comment Out Legacy
+Input* clears its own warning. `ProjectSettings/RewiredHelperIgnore.txt` and the `rewired-helper: ignore-*` markers still
+work on top of the scope. With an older Package Hub every script under `Assets` is scanned, as before.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

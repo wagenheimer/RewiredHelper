@@ -59,11 +59,16 @@ namespace Wagenheimer.RewiredHelper.Editor
             body.Add(title);
 
             AddDescription(body, result.Detail);
-            if (result.Severity != AuditSeverity.Pass && result.Fix == null)
+
+            // The manual fix hint lives in Details when that section exists, so the row stays short.
+            if (result.Severity != AuditSeverity.Pass && result.Fix == null && !HasDetails(result))
                 AddDescription(body, string.IsNullOrEmpty(result.FixHint) ? null : "💡 " + result.FixHint);
 
             if (!string.IsNullOrEmpty(result.DoneNote))
                 AddDescription(body, "✔ " + result.DoneNote);
+
+            if (result.Locations != null && result.Locations.Count > 0)
+                body.Add(RewiredOccurrenceList.Create(result.Title, result.Locations));
 
             AddDetails(body, result);
             row.Add(body);
@@ -84,7 +89,7 @@ namespace Wagenheimer.RewiredHelper.Editor
         /// <summary>A collapsed "Details" section: what the finding is, the code behind it (with Copy) and how to fix it by hand.</summary>
         private static void AddDetails(VisualElement body, AuditResult result)
         {
-            if (string.IsNullOrEmpty(result.About) && string.IsNullOrEmpty(result.Code)) return;
+            if (!HasDetails(result)) return;
 
             var key = SessionKeyPrefix + "details." + result.Title;
             var foldout = new Foldout { text = "Details", value = SessionState.GetBool(key, false) };
@@ -100,11 +105,14 @@ namespace Wagenheimer.RewiredHelper.Editor
             if (!string.IsNullOrEmpty(result.Code))
                 foldout.Add(RewiredHelperUIStyle.CreateCodeBox(result.Code));
 
-            if (!string.IsNullOrEmpty(result.FixHint) && result.Fix != null)
-                AddDescription(foldout, "🛠 The fix: " + result.FixHint);
+            if (!string.IsNullOrEmpty(result.FixHint) && result.Severity != AuditSeverity.Pass)
+                AddDescription(foldout, (result.Fix != null ? "🛠 The fix: " : "💡 How to fix: ") + result.FixHint);
 
             body.Add(foldout);
         }
+
+        private static bool HasDetails(AuditResult result) =>
+            !string.IsNullOrEmpty(result.About) || !string.IsNullOrEmpty(result.Code);
 
         private static Button CreatePingButton(UnityEngine.Object target)
         {

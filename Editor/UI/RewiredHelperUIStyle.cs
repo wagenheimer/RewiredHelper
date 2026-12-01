@@ -103,8 +103,10 @@ namespace Wagenheimer.RewiredHelper.Editor
             var box = new VisualElement();
             box.AddToClassList("rh-code-box");
 
-            var header = new VisualElement();
-            header.AddToClassList("rh-code-header");
+            // One row: code on the left, Copy on the right (no separate header row eating vertical space).
+            var label = new Label(code.Trim('\n', '\r'));
+            label.AddToClassList("rh-code-text");
+            box.Add(label);
 
             var copy = new Button { text = "Copy" };
             copy.AddToClassList("rh-toolbar-btn");
@@ -115,12 +117,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 copy.text = "✓ Copied";
                 copy.schedule.Execute(() => copy.text = "Copy").ExecuteLater(1200);
             };
-            header.Add(copy);
-            box.Add(header);
-
-            var label = new Label(code);
-            label.AddToClassList("rh-code-text");
-            box.Add(label);
+            box.Add(copy);
 
             return box;
         }

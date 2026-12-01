@@ -59,6 +59,34 @@ namespace Wagenheimer.RewiredHelper.Editor
         /// offers "Ignore this folder", which excludes it from every Wagenheimer code check (shared scan scope).
         /// </summary>
         public string ScopeFolder;
+
+        /// <summary>
+        /// Every offending line of a code check, listed one by one in the Audit (Open + Reviewed per line)
+        /// so the finding can be reviewed item by item instead of from a count. Null for non-code checks.
+        /// </summary>
+        public List<AuditLocation> Locations;
+    }
+
+    /// <summary>One offending script line of a code check.</summary>
+    public sealed class AuditLocation
+    {
+        public string Path;
+
+        /// <summary>1-based line, or 0 when the finding is about the whole file.</summary>
+        public int Line;
+
+        public string Snippet;
+
+        public string FileName => System.IO.Path.GetFileName(Path);
+
+        public static List<AuditLocation> From(IEnumerable<InputCodeHit> hits) =>
+            hits.Select(h => new AuditLocation { Path = h.Path, Line = h.Line, Snippet = h.Snippet }).ToList();
+
+        public static List<AuditLocation> From(IEnumerable<CursorCodeHit> hits) =>
+            hits.Select(h => new AuditLocation { Path = h.Path, Line = h.Line, Snippet = h.Snippet }).ToList();
+
+        public static List<AuditLocation> FromFiles(IEnumerable<string> files) =>
+            files.Select(f => new AuditLocation { Path = f, Line = 0, Snippet = string.Empty }).ToList();
     }
 
     /// <summary>

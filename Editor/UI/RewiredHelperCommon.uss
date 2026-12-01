@@ -28,7 +28,97 @@
 
 /* Audit rows: the collapsed Details section and the Ping button */
 .rh-check-details {
+    margin-top: 2px;
+}
+
+/* Per-occurrence review list of a code finding (RewiredOccurrenceList) */
+.rh-occ {
+    margin-top: 3px;
+}
+
+.rh-occ > .unity-foldout__toggle {
+    -unity-font-style: bold;
+    font-size: 11px;
+}
+
+.rh-occ > .unity-foldout__content {
+    margin-left: 12px;
+}
+
+.rh-occ-toolbar {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 2px;
+}
+
+.rh-occ-hide {
+    margin: 0 8px 0 0;
+    font-size: 10px;
+}
+
+.rh-occ-hide > .unity-toggle__input {
+    flex-grow: 0;
+}
+
+.rh-occ-hide > Label {
+    min-width: 0;
+    font-size: 10px;
+}
+
+.rh-occ-file {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #c8c8d0;
     margin-top: 4px;
+    margin-bottom: 1px;
+}
+
+.rh-occ-line {
+    flex-direction: row;
+    align-items: center;
+    height: 20px;
+    padding-left: 4px;
+    border-radius: 2px;
+}
+
+.rh-occ-line:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+.rh-occ-done {
+    opacity: 0.45;
+}
+
+.rh-occ-check {
+    margin: 0 4px 0 0;
+    flex-shrink: 0;
+}
+
+.rh-occ-number {
+    width: 36px;
+    flex-shrink: 0;
+    font-size: 10px;
+    color: var(--rh-text-dim);
+    -unity-text-align: middle-right;
+    margin-right: 8px;
+}
+
+.rh-occ-snippet {
+    flex-grow: 1;
+    flex-shrink: 1;
+    font-size: 10px;
+    color: #8ed684;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rh-occ-btn {
+    height: 18px;
+    font-size: 10px;
+    margin: 0 0 0 6px;
+    padding: 0 6px;
+    flex-shrink: 0;
 }
 
 .rh-check-ping {
@@ -292,14 +382,21 @@
     border-width: 1px;
     border-color: #2f2f36;
     border-radius: 4px;
-    padding: 8px 10px;
-    margin-top: 4px;
-    margin-bottom: 6px;
+    padding: 4px 6px 4px 8px;
+    margin-top: 3px;
+    margin-bottom: 3px;
+    flex-direction: row;
+    align-items: flex-start;
 }
 
 .rh-code-text {
     font-size: 11px;
     color: #8ed684;
+    flex-grow: 1;
+    flex-shrink: 1;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
 }
 
 /* Checklist Item */
@@ -546,7 +643,8 @@
 }
 
 .rh-code-copy {
-    height: 20px;
+    height: 18px;
     font-size: 10px;
-    margin: 0;
+    margin: 0 0 0 8px;
+    flex-shrink: 0;
 }

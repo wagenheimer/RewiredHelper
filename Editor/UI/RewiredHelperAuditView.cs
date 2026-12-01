@@ -72,6 +72,9 @@ namespace Wagenheimer.RewiredHelper.Editor
                              "Fixes that rewrite scripts, migrate components or touch other scenes are never included.";
             actionsRow.Add(fixAll);
             actionsRow.Add(RewiredHelperUIStyle.CreateButton("All", () => SetFilter(null)));
+            var problems = RewiredHelperUIStyle.CreateButton("Problems Only", () => SetFilter(ProblemsFilter));
+            problems.tooltip = "Show failures and warnings only (hides info and passed checks).";
+            actionsRow.Add(problems);
             actionsRow.Add(RewiredHelperUIStyle.CreateButton("✕ Fails Only", () => SetFilter(AuditSeverity.Fail)));
             actionsRow.Add(RewiredHelperUIStyle.CreateButton("⚠ Warnings Only", () => SetFilter(AuditSeverity.Warning)));
             if (ScanScopeBridge.IsAvailable)
@@ -119,6 +122,17 @@ namespace Wagenheimer.RewiredHelper.Editor
             RefreshResults();
         }
 
+        /// <summary>Sentinel filter value meaning "failures and warnings" (not a real severity).</summary>
+        private const AuditSeverity ProblemsFilter = (AuditSeverity)(-1);
+
+        private bool Matches(AuditResult r)
+        {
+            if (!_severityFilter.HasValue) return true;
+            if (_severityFilter.Value == ProblemsFilter)
+                return r.Severity == AuditSeverity.Fail || r.Severity == AuditSeverity.Warning;
+            return r.Severity == _severityFilter.Value;
+        }
+
         private void SetFilter(AuditSeverity? filter)
         {
             _severityFilter = filter;
@@ -137,7 +151,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             UpdateSummary();
             AddHistoryCard();
 
-            var filtered = _results.Where(r => !_severityFilter.HasValue || r.Severity == _severityFilter.Value);
+            var filtered = _results.Where(Matches);
             foreach (var group in filtered.GroupBy(r => r.Category))
             {
                 var card = RewiredHelperUIStyle.CreateCard(group.Key);

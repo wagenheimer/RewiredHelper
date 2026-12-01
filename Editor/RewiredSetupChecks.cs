@@ -269,8 +269,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Category = Category,
                 Title = "Project code reads Escape/Return/Submit directly",
                 Severity = AuditSeverity.Warning,
-                Detail = hits.Count + " script line(s) read them with legacy Input (" +
-                         string.Join(", ", hits.Take(3).Select(h => h.ScriptName + ":" + h.Line)) + "). " +
+                Detail = hits.Count + " script line(s) read them with legacy Input (listed below). " +
                          "RewiredInputManager already routes those keys — including the gamepad Menu/Back buttons — " +
                          "so the same dialog button fires twice (or the same screen closes twice).",
                 FixHint = "Remove the raw Input check and let the helper route it: register an IModalStackProvider " +
@@ -284,7 +283,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Fix = () => RewiredLegacyInputMigrator.MigrateWithConfirmation(hits),
                 RequiresConfirmation = true,
                 Prompt = RewiredLegacyInputMigrator.BuildAiPrompt(hits),
-                ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path)
+                ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path),
+                Locations = AuditLocation.From(hits)
             };
             results.Add(result);
         }
@@ -313,9 +313,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Category = Category,
                 Title = GamepadReachableTitle,
                 Severity = AuditSeverity.Warning,
-                Detail = $"{hits.Count} line(s) in {files} script(s) read UnityEngine.Input directly (" +
-                         string.Join(", ", hits.Take(3).Select(h => h.ScriptName + ":" + h.Line)) +
-                         (hits.Count > 3 ? ", ..." : "") + "). Hardware mouse/keyboard state ignores the gamepad and the " +
+                Detail = $"{hits.Count} line(s) in {files} script(s) read UnityEngine.Input directly. Hardware mouse/keyboard state ignores the gamepad and the " +
                          "virtual cursor (which never moves Input.mousePosition), so a joystick-only player cannot trigger " +
                          "those actions. Dev-only shortcuts can opt out with 'rewired-helper: ignore-legacy-input'.",
                 FixHint = "Migrate to Rewired: ReInput.controllers.GetAnyButtonDown() for 'press any button', " +
@@ -326,7 +324,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                        "// UI: Button + Rewired UI actions (UISubmit/UICancel)",
                 Target = hits[0].Asset,
                 Prompt = RewiredInputAuditPrompts.BuildGamepadReachabilityPrompt(hits),
-                ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path)
+                ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path),
+                Locations = AuditLocation.From(hits)
             });
         }
 
@@ -352,8 +351,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Title = CursorOptionTitle,
                 Severity = AuditSeverity.Warning,
                 Detail = $"{files.Count} script(s) expose the custom cursor preference to a Toggle but never look at the " +
-                         "active device (" + string.Join(", ", files.Take(3).Select(f => Path.GetFileName(f))) + "). " +
-                         "The OS cursor texture only exists on the mouse; with a joystick/touch the helper draws its own " +
+                         "active device. The OS cursor texture only exists on the mouse; with a joystick/touch the helper draws its own " +
                          "cursor, so the option does nothing and should disappear.",
                 FixHint = "Add InputVisibilityController to the Toggle GameObject with VisibilityMode " +
                           "ShowOnMouseOrKeyboardHideOnJoystickOrTouch (TargetAction ToggleGameObject), or subscribe to " +
@@ -363,7 +361,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                        "v.SetVisibilityMode(InputVisibilityController.VisibilityMode.ShowOnMouseOrKeyboardHideOnJoystickOrTouch);",
                 Target = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(files[0]),
                 Prompt = RewiredInputAuditPrompts.BuildCustomCursorOptionPrompt(files),
-                ScopeFolder = ScanScopeBridge.FolderOf(files[0])
+                ScopeFolder = ScanScopeBridge.FolderOf(files[0]),
+                Locations = AuditLocation.FromFiles(files)
             });
         }
 
@@ -389,8 +388,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Category = Category,
                 Title = "Project code changes the OS cursor directly",
                 Severity = AuditSeverity.Warning,
-                Detail = $"{hits.Count} line(s) in {hits.Select(h => h.Path).Distinct().Count()} script(s) write Cursor.visible or Cursor.SetCursor (" +
-                         string.Join(", ", hits.Take(3).Select(h => h.ScriptName + ":" + h.Line)) + (hits.Count > 3 ? ", ..." : "") + "). " +
+                Detail = $"{hits.Count} line(s) in {hits.Select(h => h.Path).Distinct().Count()} script(s) write Cursor.visible or Cursor.SetCursor. " +
                          "The helper decides cursor visibility for the active input device, so a direct toggle can " +
                          "leave two pointers on screen (game cursor + OS cursor) or none after switching devices.",
                 FixHint = "Keep the player preference in the game, but let the helper apply it: assign " +
@@ -399,7 +397,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                           "'rewired-helper: ignore-cursor' to the file.",
                 Code = "manager.UseProjectCustomCursor = customCursorEnabled;\nmanager.RefreshCursor();",
                 Target = hits[0].Asset,
-                ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path)
+                ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path),
+                Locations = AuditLocation.From(hits)
             });
         }
 

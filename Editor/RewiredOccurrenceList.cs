@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -6,13 +7,15 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 
+using Object = UnityEngine.Object;
+
 namespace Wagenheimer.RewiredHelper.Editor
 {
     /// <summary>
-    /// The "review one by one" list of a code finding: every offending line grouped by script, each with
-    /// Open (jumps to the line) and a Reviewed checkbox. Reviewed marks persist per project in EditorPrefs and
-    /// are keyed by the line's text, so they survive edits that shift line numbers. Reviewed lines sink to the
-    /// bottom of their file and dim; the header counts what is left.
+    /// The "review one by one" list of a code finding: every offending line grouped by script, each with its
+    /// suggested change, Open (jumps to the line), the per-line Fix when one exists and a Reviewed checkbox.
+    /// Each script header has "Ignore file" (writes the finding's opt-out marker on the first line).
+    /// Reviewed marks persist per project in EditorPrefs, keyed by the line's text so they survive line shifts.
     /// </summary>
     internal static class RewiredOccurrenceList
     {
@@ -20,7 +23,18 @@ namespace Wagenheimer.RewiredHelper.Editor
         private const string OpenStatePrefix = "RewiredHelper.Occurrences.";
         private const string HideReviewedKey = "RewiredHelper.Occurrences.HideReviewed";
 
-        public static VisualElement Create(string findingTitle, IReadOnlyList<AuditLocation> locations)
+        private sealed class Context
+        {
+            public string Title;
+            public IReadOnlyList<AuditLocation> Locations;
+            public string FileIgnoreMarker;
+            public Action OnFixed;
+            public VisualElement List;
+            public Foldout Foldout;
+        }
+
+        public static VisualElement Create(string findingTitle, IReadOnlyList<AuditLocation> locations,
+            string fileIgnoreMarker = null, Action onFixed = null)
         {
             var openKey = OpenStatePrefix + findingTitle;
             var foldout = new Foldout { value = SessionState.GetBool(openKey, true) };
@@ -30,16 +44,23 @@ namespace Wagenheimer.RewiredHelper.Editor
                 if (evt.target == foldout) SessionState.SetBool(openKey, evt.newValue);
             });
 
-            var list = new VisualElement();
-            foldout.Add(BuildToolbar(findingTitle, locations, list, foldout));
-            foldout.Add(list);
+            var context = new Context
+            {
+                Title = findingTitle,
+                Locations = locations,
+                FileIgnoreMarker = fileIgnoreMarker,
+                OnFixed = onFixed,
+                List = new VisualElement(),
+                Foldout = foldout
+            };
 
-            Fill(findingTitle, locations, list, foldout);
+            foldout.Add(BuildToolbar(context));
+            foldout.Add(context.List);
+            Fill(context);
             return foldout;
         }
 
-        private static VisualElement BuildToolbar(
-            string findingTitle, IReadOnlyList<AuditLocation> locations, VisualElement list, Foldout foldout)
+        private static VisualElement BuildToolbar(Context context)
         {
             var bar = new VisualElement();
             bar.AddToClassList("rh-occ-toolbar");
@@ -49,14 +70,14 @@ namespace Wagenheimer.RewiredHelper.Editor
             hide.RegisterValueChangedCallback(evt =>
             {
                 EditorPrefs.SetBool(HideReviewedKey, evt.newValue);
-                Fill(findingTitle, locations, list, foldout);
+                Fill(context);
             });
             bar.Add(hide);
 
             var clear = new Button(() =>
             {
-                foreach (var location in locations) SetReviewed(findingTitle, location, false);
-                Fill(findingTitle, locations, list, foldout);
+                foreach (var location in context.Locations) SetReviewed(context.Title, location, false);
+                Fill(context);
             }) { text = "Reset reviewed", tooltip = "Mark every line of this finding as not reviewed again." };
             clear.AddToClassList("rh-toolbar-btn");
             clear.AddToClassList("rh-occ-btn");
@@ -64,52 +85,88 @@ namespace Wagenheimer.RewiredHelper.Editor
             return bar;
         }
 
-        private static void Fill(string findingTitle, IReadOnlyList<AuditLocation> locations, VisualElement list, Foldout foldout)
+        private static void Fill(Context context)
         {
-            list.Clear();
+            context.List.Clear();
+            string title = context.Title;
+            var locations = context.Locations;
 
-            int reviewed = locations.Count(l => IsReviewed(findingTitle, l));
+            int reviewed = locations.Count(l => IsReviewed(title, l));
             int left = locations.Count - reviewed;
-            foldout.text = left == 0
+            context.Foldout.text = left == 0
                 ? $"✓ All {locations.Count} occurrence(s) reviewed"
                 : $"{left} to review  ·  {reviewed}/{locations.Count} reviewed";
 
             bool hideReviewed = EditorPrefs.GetBool(HideReviewedKey, false);
 
-            foreach (var file in locations.GroupBy(l => l.Path).OrderByDescending(g => g.Count(l => !IsReviewed(findingTitle, l))))
+            foreach (var file in locations.GroupBy(l => l.Path).OrderByDescending(g => g.Count(l => !IsReviewed(title, l))))
             {
                 var visible = file
-                    .OrderBy(l => IsReviewed(findingTitle, l))
+                    .OrderBy(l => IsReviewed(title, l))
                     .ThenBy(l => l.Line)
-                    .Where(l => !hideReviewed || !IsReviewed(findingTitle, l))
+                    .Where(l => !hideReviewed || !IsReviewed(title, l))
                     .ToList();
                 if (visible.Count == 0) continue;
 
-                int fileLeft = file.Count(l => !IsReviewed(findingTitle, l));
-                var header = new Label($"{file.First().FileName}  ({fileLeft}/{file.Count()})");
-                header.AddToClassList("rh-occ-file");
-                header.tooltip = file.Key;
-                list.Add(header);
+                context.List.Add(CreateFileHeader(context, file.Key, file.Count(l => !IsReviewed(title, l)), file.Count()));
 
                 foreach (var location in visible)
-                    list.Add(CreateLine(findingTitle, location, () => Fill(findingTitle, locations, list, foldout)));
+                    context.List.Add(CreateLine(context, location));
             }
         }
 
-        private static VisualElement CreateLine(string findingTitle, AuditLocation location, System.Action onChanged)
+        private static VisualElement CreateFileHeader(Context context, string path, int left, int total)
         {
-            bool reviewed = IsReviewed(findingTitle, location);
+            var row = new VisualElement();
+            row.AddToClassList("rh-occ-file-row");
+
+            var label = new Label($"{System.IO.Path.GetFileName(path)}  ({left}/{total})") { tooltip = path };
+            label.AddToClassList("rh-occ-file");
+            row.Add(label);
+
+            if (!string.IsNullOrEmpty(context.FileIgnoreMarker))
+            {
+                var ignore = new Button(() =>
+                {
+                    if (!EditorUtility.DisplayDialog("Ignore File",
+                            $"Ignore every '{context.Title}' warning in {System.IO.Path.GetFileName(path)}?\n\n" +
+                            $"Adds this comment on the first line of the script:\n// {context.FileIgnoreMarker}\n\n" +
+                            "Delete the comment to bring the warnings back.",
+                            "Ignore File", "Cancel"))
+                        return;
+
+                    if (LegacyInputSuggester.IgnoreFile(path, context.FileIgnoreMarker))
+                        context.OnFixed?.Invoke();
+                })
+                {
+                    text = "Ignore file",
+                    tooltip = $"Ignore all of this finding's warnings in this script (adds // {context.FileIgnoreMarker})."
+                };
+                ignore.AddToClassList("rh-toolbar-btn");
+                ignore.AddToClassList("rh-occ-btn");
+                row.Add(ignore);
+            }
+
+            return row;
+        }
+
+        private static VisualElement CreateLine(Context context, AuditLocation location)
+        {
+            bool reviewed = IsReviewed(context.Title, location);
+
+            var block = new VisualElement();
+            block.AddToClassList("rh-occ-block");
+            if (reviewed) block.AddToClassList("rh-occ-done");
 
             var row = new VisualElement();
             row.AddToClassList("rh-occ-line");
-            if (reviewed) row.AddToClassList("rh-occ-done");
 
-            var check = new Toggle { value = reviewed, tooltip = "Reviewed: keep it (deliberate) or already migrated." };
+            var check = new Toggle { value = reviewed, tooltip = "Reviewed: keep it as is (deliberate) or already handled." };
             check.AddToClassList("rh-occ-check");
             check.RegisterValueChangedCallback(evt =>
             {
-                SetReviewed(findingTitle, location, evt.newValue);
-                onChanged();
+                SetReviewed(context.Title, location, evt.newValue);
+                Fill(context);
             });
             row.Add(check);
 
@@ -126,7 +183,34 @@ namespace Wagenheimer.RewiredHelper.Editor
             open.AddToClassList("rh-toolbar-btn");
             open.AddToClassList("rh-occ-btn");
             row.Add(open);
-            return row;
+
+            if (!string.IsNullOrEmpty(location.FixLabel) && location.FixedLine != null && location.Line > 0)
+            {
+                var fix = new Button(() =>
+                {
+                    if (LegacyInputSuggester.Apply(location, location.FixedLine))
+                        context.OnFixed?.Invoke();
+                })
+                {
+                    text = location.FixLabel,
+                    tooltip = "Writes this line:\n" + location.FixedLine.Trim()
+                };
+                fix.AddToClassList("rh-toolbar-btn");
+                fix.AddToClassList("rh-toolbar-btn-primary");
+                fix.AddToClassList("rh-occ-btn");
+                row.Add(fix);
+            }
+
+            block.Add(row);
+
+            if (!string.IsNullOrEmpty(location.Suggestion))
+            {
+                var hint = new Label(location.Suggestion);
+                hint.AddToClassList("rh-occ-hint");
+                block.Add(hint);
+            }
+
+            return block;
         }
 
         private static void Open(AuditLocation location)

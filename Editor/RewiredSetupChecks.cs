@@ -284,7 +284,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                 RequiresConfirmation = true,
                 Prompt = RewiredLegacyInputMigrator.BuildAiPrompt(hits),
                 ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path),
-                Locations = AuditLocation.From(hits)
+                Locations = AuditLocation.From(hits),
+                FileIgnoreMarker = ProjectInputScanner.IgnoreMarker
             };
             results.Add(result);
         }
@@ -308,6 +309,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             }
 
             int files = hits.Select(h => h.Path).Distinct().Count();
+            var locations = AuditLocation.WithLegacySuggestions(hits);
             results.Add(new AuditResult
             {
                 Category = Category,
@@ -316,16 +318,24 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Detail = $"{hits.Count} line(s) in {files} script(s) read UnityEngine.Input directly. Hardware mouse/keyboard state ignores the gamepad and the " +
                          "virtual cursor (which never moves Input.mousePosition), so a joystick-only player cannot trigger " +
                          "those actions. Dev-only shortcuts can opt out with 'rewired-helper: ignore-legacy-input'.",
-                FixHint = "Migrate to Rewired: ReInput.controllers.GetAnyButtonDown() for 'press any button', " +
-                          "Player.GetButtonDown(\"Action\") for named actions, and RewiredInputManager.RewiredMousePosition " +
-                          "with the same raycast (or EventSystem pointer events for UI) for clicks.",
-                Code = "if (ReInput.controllers.GetAnyButtonDown()) Continue();\n" +
-                       "// World clicks: raycast from RewiredInputManager.RewiredMousePosition\n" +
-                       "// UI: Button + Rewired UI actions (UISubmit/UICancel)",
+                FixHint = "Each line below shows its own fix. 'Fix All Lines…' swaps every drop-in call for RewiredInputManager " +
+                          "(gamepad, mouse and touch included) and marks developer/cheat shortcuts keyboard-only; gameplay keys " +
+                          "need a Rewired action (keyboard + gamepad) read with RewiredInputManager.GetButtonDown(\"Action\").",
+                Code = "Input.anyKeyDown          -> RewiredInputManager.GetAnyButtonDown()\n" +
+                       "Input.anyKey              -> RewiredInputManager.GetAnyButton()\n" +
+                       "Input.mousePosition       -> RewiredInputManager.RewiredMousePosition\n" +
+                       "Input.GetMouseButtonDown(0) -> RewiredInputManager.GetMouseButtonDown(0)   // gamepad A too\n" +
+                       "Input.GetButtonDown(\"Jump\") -> RewiredInputManager.GetButtonDown(\"Jump\")    // Rewired action\n" +
+                       "Input.GetKeyDown(KeyCode.F5) // " + ProjectInputScanner.KeyboardOnlyLineMarker + "   (dev shortcut)\n" +
+                       "// Whole file is dev-only? first line: // " + ProjectInputScanner.IgnoreLegacyInputMarker,
                 Target = hits[0].Asset,
                 Prompt = RewiredInputAuditPrompts.BuildGamepadReachabilityPrompt(hits),
                 ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path),
-                Locations = AuditLocation.From(hits)
+                Locations = locations,
+                FileIgnoreMarker = ProjectInputScanner.IgnoreLegacyInputMarker,
+                FixLabel = "Fix All Lines…",
+                Fix = () => LegacyInputSuggester.FixAllWithConfirmation(locations),
+                RequiresConfirmation = true
             });
         }
 
@@ -362,7 +372,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Target = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(files[0]),
                 Prompt = RewiredInputAuditPrompts.BuildCustomCursorOptionPrompt(files),
                 ScopeFolder = ScanScopeBridge.FolderOf(files[0]),
-                Locations = AuditLocation.FromFiles(files)
+                Locations = AuditLocation.FromFiles(files),
+                FileIgnoreMarker = ProjectInputScanner.IgnoreLegacyInputMarker
             });
         }
 
@@ -398,7 +409,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                 Code = "manager.UseProjectCustomCursor = customCursorEnabled;\nmanager.RefreshCursor();",
                 Target = hits[0].Asset,
                 ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path),
-                Locations = AuditLocation.From(hits)
+                Locations = AuditLocation.From(hits),
+                FileIgnoreMarker = ProjectCursorScanner.IgnoreMarker
             });
         }
 

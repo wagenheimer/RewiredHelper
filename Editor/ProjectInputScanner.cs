@@ -37,6 +37,9 @@ namespace Wagenheimer.RewiredHelper.Editor
         public const string IgnoreMarker = "rewired-helper: ignore-input";
         public const string IgnoreLegacyInputMarker = "rewired-helper: ignore-legacy-input";
 
+        /// <summary>Comment on one line that keeps that line keyboard/mouse-only on purpose (dev shortcut, cheat).</summary>
+        public const string KeyboardOnlyLineMarker = "rewired-helper: keyboard-only";
+
         /// <summary>
         /// Optional, project-controlled list of path prefixes to skip (one per line, <c>#</c> starts a
         /// comment). Use it for third-party assets/folders whose own examples read Unity's legacy Input.
@@ -123,6 +126,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             if (string.IsNullOrEmpty(line)) return false;
 
             if (RawInput.IsMatch(line)) return false;
+            if (line.IndexOf(KeyboardOnlyLineMarker, StringComparison.OrdinalIgnoreCase) >= 0) return false;
 
             var match = LegacyInput.Match(line);
             if (!IsInCode(line, match)) return false;

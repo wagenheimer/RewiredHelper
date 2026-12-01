@@ -221,6 +221,62 @@ namespace Wagenheimer.RewiredHelper
                                             Instance.Player.GetButton("BackButton") ||
                                             (Input.touchCount > 0));
 
+        // ── Drop-in replacements for legacy UnityEngine.Input ─────────────────────────────────────────
+        // Every one is static and null-safe (false/zero before Rewired is ready), so the Audit can swap
+        // Input.X for RewiredInputManager.X on the same line without any other change.
+
+        /// <summary>Replaces <c>Input.anyKeyDown</c>: any keyboard key, mouse button, gamepad button or a new touch this frame.</summary>
+        public static bool GetAnyButtonDown() =>
+            (ReInput.isReady && ReInput.controllers.GetAnyButtonDown()) ||
+            (Input.touchCount > 0 && Input.GetTouch(0).phase == TouchPhase.Began);
+
+        /// <summary>Replaces <c>Input.anyKey</c>: any keyboard key, mouse button, gamepad button or touch held down.</summary>
+        public static bool GetAnyButton() =>
+            (ReInput.isReady && ReInput.controllers.GetAnyButton()) || Input.touchCount > 0;
+
+        /// <summary>Released this frame: any keyboard key, mouse button or gamepad button.</summary>
+        public static bool GetAnyButtonUp() => ReInput.isReady && ReInput.controllers.GetAnyButtonUp();
+
+        /// <summary>
+        /// Replaces <c>Input.GetMouseButtonDown</c>. Button 0 also answers to the gamepad (the MouseLeftButton
+        /// action, A by default, which clicks with the virtual cursor); other buttons read the mouse.
+        /// </summary>
+        public static bool GetMouseButtonDown(int button) =>
+            (button == 0 && PlayerAction(p => p.GetButtonDown(MouseLeftAction))) ||
+            (ReInput.isReady && ReInput.controllers.Mouse != null && ReInput.controllers.Mouse.GetButtonDown(button));
+
+        /// <summary>Replaces <c>Input.GetMouseButton</c> (button 0 also answers to the gamepad A / MouseLeftButton action).</summary>
+        public static bool GetMouseButton(int button) =>
+            (button == 0 && PlayerAction(p => p.GetButton(MouseLeftAction))) ||
+            (ReInput.isReady && ReInput.controllers.Mouse != null && ReInput.controllers.Mouse.GetButton(button));
+
+        /// <summary>Replaces <c>Input.GetMouseButtonUp</c> (button 0 also answers to the gamepad A / MouseLeftButton action).</summary>
+        public static bool GetMouseButtonUp(int button) =>
+            (button == 0 && PlayerAction(p => p.GetButtonUp(MouseLeftAction))) ||
+            (ReInput.isReady && ReInput.controllers.Mouse != null && ReInput.controllers.Mouse.GetButtonUp(button));
+
+        /// <summary>Replaces <c>Input.GetButtonDown("name")</c>: reads the Rewired action with that name.</summary>
+        public static bool GetButtonDown(string action) => PlayerAction(p => p.GetButtonDown(action));
+
+        /// <summary>Replaces <c>Input.GetButton("name")</c>: reads the Rewired action with that name.</summary>
+        public static bool GetButton(string action) => PlayerAction(p => p.GetButton(action));
+
+        /// <summary>Replaces <c>Input.GetButtonUp("name")</c>: reads the Rewired action with that name.</summary>
+        public static bool GetButtonUp(string action) => PlayerAction(p => p.GetButtonUp(action));
+
+        /// <summary>Replaces <c>Input.GetAxis("name")</c>: reads the Rewired action with that name.</summary>
+        public static float GetAxis(string action) =>
+            Instance != null && Instance.Player != null && ReInput.isReady ? Instance.Player.GetAxis(action) : 0f;
+
+        /// <summary>Replaces <c>Input.GetAxisRaw("name")</c>: reads the Rewired action with that name.</summary>
+        public static float GetAxisRaw(string action) =>
+            Instance != null && Instance.Player != null && ReInput.isReady ? Instance.Player.GetAxisRaw(action) : 0f;
+
+        private const string MouseLeftAction = "MouseLeftButton";
+
+        private static bool PlayerAction(Func<Rewired.Player, bool> read) =>
+            Instance != null && Instance.Player != null && ReInput.isReady && read(Instance.Player);
+
 #if UNITY_EDITOR
         /// <summary>
         /// Editor-only test override. When set, <see cref="CurrentControllerType"/> returns this value

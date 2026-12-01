@@ -68,7 +68,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 AddDescription(body, "✔ " + result.DoneNote);
 
             if (result.Locations != null && result.Locations.Count > 0)
-                body.Add(RewiredOccurrenceList.Create(result.Title, result.Locations));
+                body.Add(RewiredOccurrenceList.Create(result.Title, result.Locations, result.FileIgnoreMarker, onFixed));
 
             AddDetails(body, result);
             row.Add(body);

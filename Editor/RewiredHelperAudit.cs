@@ -65,6 +65,12 @@ namespace Wagenheimer.RewiredHelper.Editor
         /// so the finding can be reviewed item by item instead of from a count. Null for non-code checks.
         /// </summary>
         public List<AuditLocation> Locations;
+
+        /// <summary>
+        /// Comment that opts a whole script out of this code check. When set, every script in the occurrence
+        /// list gets an "Ignore file" button that writes it on the script's first line.
+        /// </summary>
+        public string FileIgnoreMarker;
     }
 
     /// <summary>One offending script line of a code check.</summary>
@@ -77,7 +83,30 @@ namespace Wagenheimer.RewiredHelper.Editor
 
         public string Snippet;
 
+        /// <summary>What to change on this line (shown under it). Empty when there is no per-line advice.</summary>
+        public string Suggestion;
+
+        /// <summary>Label of the per-line one-click fix, and the line it writes. Null when there is none.</summary>
+        public string FixLabel;
+        public string FixedLine;
+
         public string FileName => System.IO.Path.GetFileName(Path);
+
+        /// <summary>Legacy-Input lines with the suggested replacement (or keyboard-only mark) of each one.</summary>
+        internal static List<AuditLocation> WithLegacySuggestions(IEnumerable<InputCodeHit> hits) =>
+            hits.Select(h =>
+            {
+                var suggestion = LegacyInputSuggester.Suggest(h.Path, h.Snippet);
+                return new AuditLocation
+                {
+                    Path = h.Path,
+                    Line = h.Line,
+                    Snippet = h.Snippet,
+                    Suggestion = suggestion.Suggestion,
+                    FixLabel = suggestion.FixLabel,
+                    FixedLine = suggestion.FixedLine
+                };
+            }).ToList();
 
         public static List<AuditLocation> From(IEnumerable<InputCodeHit> hits) =>
             hits.Select(h => new AuditLocation { Path = h.Path, Line = h.Line, Snippet = h.Snippet }).ToList();

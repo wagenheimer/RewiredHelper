@@ -18,7 +18,7 @@ namespace Wagenheimer.RewiredHelper.Editor
     /// Scene-setup checks shared by the Dashboard audit and the manager's Inspector, so both always agree.
     /// Every failing check carries a one-click fix when one exists.
     /// </summary>
-    internal static class RewiredSetupChecks
+    internal static partial class RewiredSetupChecks
     {
         private const string Category = "Scene Setup";
         private const string GlyphHelperTypeName = "Rewired.Glyphs.UnityUI.UnityUITextMeshProGlyphHelper";
@@ -84,6 +84,8 @@ namespace Wagenheimer.RewiredHelper.Editor
         {
             CheckRewiredInputModulePatch(results);
             CheckProjectCursorCode(results);
+            CheckHiddenMousePointer(results);
+            CheckProjectCursorScripts(results);
             CheckProjectInputCode(results);
             CheckProjectLegacyInputReachability(results);
             CheckCustomCursorOptionDeviceAwareness(results);
@@ -403,10 +405,11 @@ namespace Wagenheimer.RewiredHelper.Editor
                          "The helper decides cursor visibility for the active input device, so a direct toggle can " +
                          "leave two pointers on screen (game cursor + OS cursor) or none after switching devices.",
                 FixHint = "Keep the player preference in the game, but let the helper apply it: assign " +
-                          "RewiredInputManager.UseProjectCustomCursor and call RefreshCursor() instead of toggling Cursor.visible. " +
+                          "RewiredInputManager.CustomCursorEnabled (the CursorTexture pointer) and call RefreshCursor() instead of " +
+                          "toggling Cursor.visible. Leave UseProjectCustomCursor off unless the game really draws its own mouse pointer. " +
                           "For a deliberate fallback that only runs without the helper, add the comment " +
                           "'rewired-helper: ignore-cursor' to the file.",
-                Code = "manager.UseProjectCustomCursor = customCursorEnabled;\nmanager.RefreshCursor();",
+                Code = "manager.CustomCursorEnabled = customCursorEnabled;\nmanager.RefreshCursor();",
                 Target = hits[0].Asset,
                 ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path),
                 Locations = AuditLocation.From(hits),

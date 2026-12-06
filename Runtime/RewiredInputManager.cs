@@ -155,7 +155,7 @@ namespace Wagenheimer.RewiredHelper
                  "When a Custom Controller is the last active controller (e.g. using the remote on Android TV), it still takes priority.")]
         public bool ForceGlyphCustomControllerLast = true;
 
-        [Tooltip("If AutoConfigureOnStart is enabled, this controls whether the default ModalDialogStack provider is used.")]
+        [Tooltip("Use the package's ModalDialogStack whenever no modal stack is given: by Auto Configure On Start, and by Configure()/SetGlobalConfiguration() calls that leave modalStack null. It is what lets Escape/Back close the top dialog. Turn off only when the game routes Escape itself.")]
         public bool UseDefaultModalStack = true;
 
         /// <summary>Indicates whether Configure() was successfully called.</summary>
@@ -339,13 +339,18 @@ namespace Wagenheimer.RewiredHelper
         /// <summary>
         /// Wires up the optional integration hooks. Call this once after the manager exists
         /// (e.g. right after Awake/Start of your own bootstrap). Any argument left null keeps
-        /// the harmless default (never blocked, no modals, help always allowed).
+        /// the harmless default (never blocked, help always allowed). A null modal stack uses the
+        /// package's <see cref="UI.DefaultModalStackProvider"/> while <see cref="UseDefaultModalStack"/> is on.
         /// </summary>
         public void Configure(IUiBlocker uiBlocker = null, IModalStackProvider modalStack = null,
             IControllerHelpGate controllerHelpGate = null, IPauseGate pauseGate = null)
         {
             _uiBlocker = uiBlocker ?? NullUiBlocker.Instance;
-            _modalStack = modalStack ?? NullModalStackProvider.Instance;
+            // A game that only passes a UI blocker still wants Escape/Back to close its dialogs: falling back to "no modals"
+            // there left every dialog impossible to close with Escape or a gamepad.
+            _modalStack = modalStack ?? (UseDefaultModalStack
+                ? new UI.DefaultModalStackProvider()
+                : NullModalStackProvider.Instance);
             _controllerHelpGate = controllerHelpGate ?? NullControllerHelpGate.Instance;
             _pauseGate = pauseGate ?? NullPauseGate.Instance;
             IsConfigured = true;

@@ -44,6 +44,7 @@ namespace Wagenheimer.RewiredHelper.UI
             EnsureSortingCanvas();
 
             canvas = FindParentCanvas();
+            MatchCanvasLayer();
             _targetRect = cursorRectTransform != null ? cursorRectTransform.parent as RectTransform : null;
         }
 
@@ -81,9 +82,33 @@ namespace Wagenheimer.RewiredHelper.UI
 
             sortingCanvas.overrideSorting = true;
 
-            if (sortingCanvas.sortingOrder < 1000)
-                sortingCanvas.sortingOrder = 1000;
+            // Sorting layer wins over order: a cursor on "Default" stays under every dialog on "UI", whatever its order.
+            // So put it on the top-most sorting layer, at the highest order a Canvas accepts.
+            var layers = SortingLayer.layers;
+            if (layers.Length > 0)
+                sortingCanvas.sortingLayerID = layers[layers.Length - 1].id;
+
+            sortingCanvas.sortingOrder = TopSortingOrder;
         }
+
+        /// <summary>
+        /// Puts the cursor (and its children) on the GameObject layer of the Canvas it lives in. The cursor has its own
+        /// nested Canvas, which a Screen Space - Camera canvas draws only when the camera's culling mask includes the
+        /// cursor's layer: a cursor left on "Default" under a "UI"-only camera shows in the Scene view but never in the game.
+        /// </summary>
+        private void MatchCanvasLayer()
+        {
+            if (canvas == null) return;
+
+            int layer = canvas.gameObject.layer;
+            if (gameObject.layer == layer) return;
+
+            foreach (var child in GetComponentsInChildren<Transform>(true))
+                child.gameObject.layer = layer;
+        }
+
+        /// <summary>Highest order a Canvas accepts (it is stored as a 16-bit signed value).</summary>
+        private const int TopSortingOrder = short.MaxValue;
 
         private Canvas RootCanvas =>
             canvas != null ? canvas.rootCanvas : null;

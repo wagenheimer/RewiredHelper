@@ -407,5 +407,91 @@ namespace Wagenheimer.RewiredHelper.Tests
         {
             Assert.AreEqual(expected, RewiredInputManager.IsOnScreenKeyboardAllowed(onlyOnDeck, isDeck, simulated));
         }
+
+        // ---- Placement ----
+
+        private static readonly Vector2 Canvas1365x768 = new Vector2(1365f, 768f);
+
+        [Test]
+        public void ComputePlacement_SitsOnTheBottomOfTheScreen_WithItsDesignHeight()
+        {
+            var p = RewiredOnScreenKeyboard.ComputePlacement(Canvas1365x768, new Rect(0, 0, 1365, 768), 342f, 0f, 0.5f, 0f);
+
+            Assert.AreEqual(1365f, p.Size.x, 0.01f);
+            Assert.AreEqual(342f, p.Size.y, 0.01f);
+            Assert.AreEqual(0f, p.Offset.x, 0.01f);
+            Assert.AreEqual(0f, p.Offset.y, 0.01f, "the bottom edge must be the screen's bottom edge, never below it");
+        }
+
+        [Test]
+        public void ComputePlacement_CapsTheWidthOnWideScreens_AndStaysCentred()
+        {
+            var p = RewiredOnScreenKeyboard.ComputePlacement(new Vector2(2560f, 768f), new Rect(0, 0, 2560, 768), 342f, 1280f, 0.5f, 8f);
+
+            Assert.AreEqual(1280f, p.Size.x, 0.01f);
+            Assert.AreEqual(0f, p.Offset.x, 0.01f);
+            Assert.AreEqual(8f, p.Offset.y, 0.01f);
+        }
+
+        [Test]
+        public void ComputePlacement_ShrinksOnShortScreens()
+        {
+            var p = RewiredOnScreenKeyboard.ComputePlacement(new Vector2(1365f, 400f), new Rect(0, 0, 1365, 400), 374f, 0f, 0.5f, 0f);
+
+            Assert.AreEqual(200f, p.Size.y, 0.01f);
+        }
+
+        [Test]
+        public void ComputePlacement_StaysInsideTheSafeArea()
+        {
+            // A notch on the left (60) and a home indicator at the bottom (20).
+            var p = RewiredOnScreenKeyboard.ComputePlacement(Canvas1365x768, Rect.MinMaxRect(60, 20, 1365, 768), 342f, 0f, 0.5f, 0f);
+
+            Assert.AreEqual(1305f, p.Size.x, 0.01f);
+            Assert.AreEqual(30f, p.Offset.x, 0.01f, "centred in the safe area, not in the screen");
+            Assert.AreEqual(20f, p.Offset.y, 0.01f);
+        }
+
+        [Test]
+        public void FitToScreen_BringsBackAKeyboardSavedBelowTheScreen()
+        {
+            var canvasGo = new GameObject("Canvas", typeof(RectTransform), typeof(Canvas));
+            var keyboardGo = new GameObject("Keyboard", typeof(RectTransform));
+            var keyboard = keyboardGo.AddComponent<RewiredOnScreenKeyboard>();
+            try
+            {
+                var canvas = canvasGo.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                Canvas.ForceUpdateCanvases();
+                var canvasRect = (RectTransform)canvasGo.transform;
+                if (canvasRect.rect.height <= 0f) Assert.Ignore("No screen size available to the canvas in this test run.");
+
+                // What Santa's Holiday had in its prefab: bottom-stretched, 374 tall, pushed 375 below the screen.
+                var rect = (RectTransform)keyboardGo.transform;
+                rect.SetParent(canvasGo.transform, false);
+                rect.anchorMin = new Vector2(0f, 0f);
+                rect.anchorMax = new Vector2(1f, 0f);
+                rect.pivot = new Vector2(0.5f, 0f);
+                rect.sizeDelta = new Vector2(0f, 374f);
+                rect.anchoredPosition = new Vector2(0f, -375f);
+
+                keyboard.screenMargin = 0f;
+                keyboard.FitToScreen();
+
+                var corners = new Vector3[4];
+                rect.GetWorldCorners(corners);
+                var canvasCorners = new Vector3[4];
+                canvasRect.GetWorldCorners(canvasCorners);
+                Assert.GreaterOrEqual(corners[0].y, canvasCorners[0].y - 0.01f, "bottom edge below the screen");
+                Assert.LessOrEqual(corners[1].y, canvasCorners[1].y + 0.01f, "top edge above the screen");
+                Assert.GreaterOrEqual(corners[0].x, canvasCorners[0].x - 0.01f);
+                Assert.LessOrEqual(corners[2].x, canvasCorners[2].x + 0.01f);
+            }
+            finally
+            {
+                Object.DestroyImmediate(keyboardGo);
+                Object.DestroyImmediate(canvasGo);
+            }
+        }
     }
 }

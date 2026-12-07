@@ -60,6 +60,17 @@ namespace Wagenheimer.RewiredHelper.UI
         [Tooltip("Start each sentence with a capital letter: Shift is on while the field is empty, and turns off after the first letter.")]
         public bool autoCapitalize = true;
 
+        [Header("Placement")]
+        [Tooltip("Each time the keyboard opens (and when the screen size changes), dock it to the bottom of its canvas inside the safe area. " +
+                 "Keeps it on screen whatever position or anchors were saved in the scene. Turn off to place the keyboard yourself.")]
+        public bool fitToScreen = true;
+        [Tooltip("Widest the keyboard gets, in canvas units, so keys do not stretch on wide screens. 0 = the full width of the canvas.")]
+        [Min(0f)] public float maxWidth = 1280f;
+        [Tooltip("Largest share of the canvas height the keyboard may take; it shrinks its keys to fit on short screens.")]
+        [Range(0.2f, 0.8f)] public float maxHeightShare = 0.5f;
+        [Tooltip("Space kept between the keyboard and the screen edges, in canvas units.")]
+        [Min(0f)] public float screenMargin = 8f;
+
         [Header("Layout")]
         [Tooltip("panels[0] = lowercase letters, [1] = uppercase/caps, [2] = optional extra symbol panel, [3] = numeric (toggled by ShowNumeric).")]
         public GameObject[] panels;
@@ -69,7 +80,7 @@ namespace Wagenheimer.RewiredHelper.UI
         public GameObject[] specialKeys;
 
         [Tooltip("Invoked on every key press (character or special). Wire your own SFX here.")]
-        public UnityEvent OnKeyPressed;
+        public UnityEvent OnKeyPressed = new UnityEvent();
 
         /// <summary>Set by the setup generator; lets the Inspector offer an upgrade for keyboards built by an older layout.</summary>
         [HideInInspector] public int layoutVersion;
@@ -90,6 +101,114 @@ namespace Wagenheimer.RewiredHelper.UI
         {
             _animator = GetComponent<Animator>();
         }
+
+        #region Placement
+
+        /// <summary>Where the keyboard goes inside its canvas, in canvas units: bottom-centre anchored, so <see cref="Offset"/> is from the bottom centre.</summary>
+        public readonly struct Placement
+        {
+            public readonly Vector2 Size;
+            public readonly Vector2 Offset;
+
+            public Placement(Vector2 size, Vector2 offset)
+            {
+                Size = size;
+                Offset = offset;
+            }
+        }
+
+        /// <summary>
+        /// Pure layout maths (tested without a scene). <paramref name="safeArea"/> is the usable part of the canvas, in canvas units with the origin
+        /// at the canvas's bottom-left. The keyboard sits on the bottom of the safe area, centred in it, never wider than <paramref name="maxWidth"/>
+        /// (0 = no limit) nor taller than <paramref name="maxHeightShare"/> of the canvas, and keeps <paramref name="designHeight"/> when it fits.
+        /// </summary>
+        public static Placement ComputePlacement(Vector2 canvasSize, Rect safeArea, float designHeight, float maxWidth, float maxHeightShare, float margin)
+        {
+            var usable = Rect.MinMaxRect(
+                Mathf.Max(0f, safeArea.xMin) + margin,
+                Mathf.Max(0f, safeArea.yMin) + margin,
+                Mathf.Min(canvasSize.x, safeArea.xMax) - margin,
+                Mathf.Min(canvasSize.y, safeArea.yMax) - margin);
+
+            var width = Mathf.Max(0f, usable.width);
+            if (maxWidth > 0f) width = Mathf.Min(width, maxWidth);
+
+            var heightLimit = Mathf.Min(canvasSize.y * Mathf.Clamp01(maxHeightShare), Mathf.Max(0f, usable.height));
+            var height = designHeight > 0f ? Mathf.Min(designHeight, heightLimit) : heightLimit;
+
+            var offset = new Vector2(usable.center.x - canvasSize.x * 0.5f, usable.yMin);
+            return new Placement(new Vector2(width, height), offset);
+        }
+
+        private float _designHeight = -1f;
+        private Vector2 _fittedCanvasSize;
+        private Rect _fittedSafeArea;
+
+        /// <summary>
+        /// Docks the keyboard to the bottom of its canvas, inside the device safe area (notches, rounded corners). Run on every open and whenever the
+        /// screen changes, so a keyboard saved off-screen in the scene (a stray drag, an old slide animation) still appears where the player can use it.
+        /// </summary>
+        [ContextMenu("Fit To Screen")]
+        public void FitToScreen()
+        {
+            var rect = transform as RectTransform;
+            var canvas = GetComponentInParent<Canvas>(true);
+            if (rect == null || canvas == null) return;
+
+            var root = canvas.rootCanvas;
+            if (root.renderMode == RenderMode.WorldSpace) return;
+
+            var canvasRect = (RectTransform)root.transform;
+            var canvasSize = canvasRect.rect.size;
+            if (canvasSize.x <= 0f || canvasSize.y <= 0f) return;
+
+            // The authored height (generator: 5 rows of keys) is the ideal; only ever shrink from it.
+            if (_designHeight <= 0f) _designHeight = rect.rect.height > 1f ? rect.rect.height : DefaultDesignHeight;
+
+            var safeArea = SafeAreaInCanvasUnits(canvasSize);
+            var placement = ComputePlacement(canvasSize, safeArea, _designHeight, maxWidth, maxHeightShare, screenMargin);
+
+            // The keyboard may be nested (a panel under the canvas): position it in the canvas's space through its parent.
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0f);
+            rect.sizeDelta = placement.Size;
+
+            var bottomCentre = canvasRect.TransformPoint(new Vector3(
+                canvasRect.rect.xMin + canvasSize.x * 0.5f + placement.Offset.x,
+                canvasRect.rect.yMin + placement.Offset.y, 0f));
+            rect.position = bottomCentre;
+            var local = rect.localPosition;
+            rect.localPosition = new Vector3(local.x, local.y, 0f);
+
+            _fittedCanvasSize = canvasSize;
+            _fittedSafeArea = Screen.safeArea;
+            DebugLog($"fitted to screen: size={placement.Size} offset={placement.Offset} canvas={canvasSize} safe={safeArea}");
+        }
+
+        private const float DefaultDesignHeight = 342f;
+
+        /// <summary><see cref="Screen.safeArea"/> converted from screen pixels to the root canvas's units (Overlay and Camera canvases fill the screen).</summary>
+        private static Rect SafeAreaInCanvasUnits(Vector2 canvasSize)
+        {
+            if (Screen.width <= 0 || Screen.height <= 0) return new Rect(Vector2.zero, canvasSize);
+
+            var safe = Screen.safeArea;
+            var sx = canvasSize.x / Screen.width;
+            var sy = canvasSize.y / Screen.height;
+            return Rect.MinMaxRect(safe.xMin * sx, safe.yMin * sy, safe.xMax * sx, safe.yMax * sy);
+        }
+
+        private void LateUpdate()
+        {
+            if (!fitToScreen || !isActive) return;
+
+            var canvas = GetComponentInParent<Canvas>();
+            if (canvas == null) return;
+
+            var size = ((RectTransform)canvas.rootCanvas.transform).rect.size;
+            if (size != _fittedCanvasSize || Screen.safeArea != _fittedSafeArea) FitToScreen();
+        }
+
+        #endregion
 
         // Registering on enable (and unregistering on destroy, never on disable) lets the manager find a
         // keyboard spawned/activated at runtime. A keyboard that starts inactive — like the one the setup
@@ -292,7 +411,8 @@ namespace Wagenheimer.RewiredHelper.UI
             SetActive(true);
 
             // Caret at the end WITHOUT extending the selection: Select()/ActivateInputField() leave the whole text highlighted.
-            if (focus != null) focus.MoveTextEnd(false);
+            // MoveTextEnd reads the field's text component: a field without one (built from code) would throw.
+            if (focus != null && focus.textComponent != null) focus.MoveTextEnd(false);
 
             RefreshAutoCapitalization();
             SelectFirstKeyIfNeeded();
@@ -423,6 +543,8 @@ namespace Wagenheimer.RewiredHelper.UI
                         gameObject.SetActive(true);
                     }
                 }
+
+                if (fitToScreen) FitToScreen();
             }
             else if (isActive || gameObject.activeSelf)
             {

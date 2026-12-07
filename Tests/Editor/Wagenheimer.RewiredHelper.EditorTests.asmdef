@@ -5,6 +5,8 @@
         "Wagenheimer.RewiredHelper",
         "Wagenheimer.RewiredHelper.Editor",
         "Wagenheimer.PackageHub.Editor",
+        "Unity.TextMeshPro",
+        "UnityEngine.UI",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

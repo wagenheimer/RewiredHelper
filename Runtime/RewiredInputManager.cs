@@ -801,6 +801,12 @@ namespace Wagenheimer.RewiredHelper
             if (_uiBlocker.IsUiBlocked || UIBlockerOverlay.Enabled)
                 return;
 
+            // CurrentControllerType defaults to Joystick before any real input, so at startup this path runs with
+            // no controller at all. Only show the help when a joystick is actually connected (and don't consume
+            // the one-shot flag, so it still shows when one connects later).
+            if (!ReInput.isReady || ReInput.controllers.joystickCount == 0)
+                return;
+
             // Never show in blacklisted scenes (and don't consume the one-shot flag either).
             string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             foreach (var blocked in ControllerHelpBlockedScenes)

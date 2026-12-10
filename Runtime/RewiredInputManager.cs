@@ -866,7 +866,9 @@ namespace Wagenheimer.RewiredHelper
             // Editor override has to release the lock too, not just Cursor.visible.
             if (KeepOsCursorVisibleInEditor) Cursor.lockState = CursorLockMode.None;
 #endif
-            Cursor.visible = visible;
+            // Only on change: this runs every frame, and on Android each assignment queues a native cursor
+            // command that can crash inside Unity (AndroidCursors::AndroidSetCursorCommand).
+            if (Cursor.visible != visible) Cursor.visible = visible;
         }
 
 #if UNITY_EDITOR

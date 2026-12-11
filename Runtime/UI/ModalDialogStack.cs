@@ -36,6 +36,9 @@ namespace Wagenheimer.RewiredHelper.UI
         /// <summary>Raised whenever a dialog starts to close. Host can hook audio/sfx.</summary>
         public static event Action<Dialog> DialogClosed;
 
+        /// <summary>Raised after <see cref="CloseModals"/> closed every dialog at once.</summary>
+        public static event Action ModalsClosed;
+
         public static bool IsThereAnyVisible => Modals.Count > 0 && !(SuppressVisibility?.Invoke() ?? false);
 
         public static void ShowDialog(GameObject dialog, bool mostraMesmoSeEstiverNaListaBloqueio = false) =>
@@ -45,17 +48,27 @@ namespace Wagenheimer.RewiredHelper.UI
             ShowDialog(dialog.GetComponent<Dialog>());
 
         public static void ShowDialog(Dialog dialog, float delay = 0f,
-            ShowDialogEffect effect = ShowDialogEffect.Fade, Action onShow = null, bool mostraMesmoSeEstiverNaListaBloqueio = false)
+            ShowDialogEffect? effect = null, Action onShow = null, bool mostraMesmoSeEstiverNaListaBloqueio = false,
+            Action onClose = null)
         {
             if (dialog == null) return;
             if (Modals.Contains(dialog)) return; // already open
 
-            // Already visible or mid-animation (showing/hiding): abort instead of restarting
-            // tweens on top of each other, which used to cause flicker and stuck overlays.
-            if (dialog.IsPlayingShow || dialog.IsPlayingHide) return;
+            // Closed and reopened before the show animation finished: just keep it open.
+            if (dialog.TryCancelPendingHide())
+            {
+                Modals.Add(dialog);
+                if (onClose != null) dialog.OnClosed += onClose;
+                return;
+            }
+
+            // Mid show animation: abort instead of restarting tweens on top of each other.
+            // A dialog that is hiding can be reopened: PlayShow cancels the hide.
+            if (dialog.IsPlayingShow) return;
 
             Modals.Add(dialog);
-            dialog.ShowEffect = effect;
+            if (effect.HasValue) dialog.ShowEffect = effect.Value;
+            if (onClose != null) dialog.OnClosed += onClose;
             dialog.RequestBlockUi(0.7f + delay);
             DialogShown?.Invoke(dialog, delay);
             dialog.PlayShow(delay, onShow);
@@ -68,6 +81,13 @@ namespace Wagenheimer.RewiredHelper.UI
         {
             if (dialog == null || !dialog.gameObject.activeSelf) return;
 
+            // Already closing: do not restart the animation, only remember the callback.
+            if (dialog.IsPlayingHide)
+            {
+                if (onHide != null) dialog.OnClosed += onHide;
+                return;
+            }
+
             Modals.Remove(dialog);
             dialog.RequestBlockUi(dialog.ShowHideDialogTime + dialog.FadeBlackTime);
             DialogClosed?.Invoke(dialog);
@@ -75,9 +95,24 @@ namespace Wagenheimer.RewiredHelper.UI
             {
                 dialog.AfterHide?.Invoke();
                 onHide?.Invoke();
-                dialog.OnHide?.Invoke();
+                CloseNestedDialogs(dialog);
                 dialog.gameObject.SetActive(false);
+
+                if (Modals.Count > 0 && Modals[Modals.Count - 1] != null && Modals[Modals.Count - 1].FocusOnShow != null)
+                    Modals[Modals.Count - 1].FocusOnShow.Select();
             });
+        }
+
+        // Disabling a parent kills the children's animations: finish their close first, or they would stay
+        // active and reappear together with the parent.
+        private static void CloseNestedDialogs(Dialog parent)
+        {
+            foreach (var child in parent.GetComponentsInChildren<Dialog>())
+            {
+                if (child == parent || !(child.IsPlayingHide || Modals.Contains(child))) continue;
+                Modals.Remove(child);
+                child.gameObject.SetActive(false);
+            }
         }
 
         /// <summary>Immediately hides every open modal without animation (e.g. on scene transition).</summary>
@@ -90,6 +125,7 @@ namespace Wagenheimer.RewiredHelper.UI
             }
 
             Modals.Clear();
+            ModalsClosed?.Invoke();
         }
     }
 
@@ -106,6 +142,9 @@ namespace Wagenheimer.RewiredHelper.UI
 
         public static bool IsThereAnyVisible => ModalDialogStack.IsThereAnyVisible;
 
+        /// <summary>True while any dialog is on the stack.</summary>
+        public static bool HasModals => ModalDialogStack.Modals.Count > 0;
+
         public static void ShowDialog(GameObject dialog, bool mostraMesmoSeEstiverNaListaBloqueio = false) =>
             ModalDialogStack.ShowDialog(dialog, mostraMesmoSeEstiverNaListaBloqueio);
 
@@ -113,8 +152,9 @@ namespace Wagenheimer.RewiredHelper.UI
             ModalDialogStack.ShowDialog(dialog, mostraMesmoSeEstiverNaListaBloqueio);
 
         public static void ShowDialog(Dialog dialog, float delay = 0f,
-            ShowDialogEffect effect = ShowDialogEffect.Fade, Action onShow = null, bool mostraMesmoSeEstiverNaListaBloqueio = false) =>
-            ModalDialogStack.ShowDialog(dialog, delay, effect, onShow, mostraMesmoSeEstiverNaListaBloqueio);
+            ShowDialogEffect? effect = null, Action onShow = null, bool mostraMesmoSeEstiverNaListaBloqueio = false,
+            Action onClose = null) =>
+            ModalDialogStack.ShowDialog(dialog, delay, effect, onShow, mostraMesmoSeEstiverNaListaBloqueio, onClose);
 
         public static void CloseDialog(GameObject dialog, Action onHide = null) =>
             ModalDialogStack.CloseDialog(dialog, onHide);

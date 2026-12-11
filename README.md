@@ -284,7 +284,20 @@ Dialogs.CloseDialog(myDialog);
 ### Direct UnityEvent Wiring (No code needed)
 The `Dialog` component exposes public instance methods so it can be called directly from any `UnityEvent` (like `OnShowControllerHelp` or a UI button click) from the Inspector:
 - **`dialog.Show()`**: Pushes this dialog onto the active `ModalDialogStack`, triggerring the show animation.
+- **`dialog.OkClick()`**: Runs the callback given to `dialog.Show(onOk)`; wire it to the confirm button.
 - **`dialog.Hide()`**: Pops this dialog from the stack, triggerring the close/hide animation.
+
+### Behaviour you can rely on
+- `Show(delay)` / `Dialogs.ShowDialog(dialog, delay, onShow: ..., onClose: ...)`; `onClose` fires once, however the dialog is closed.
+- Closing during the show animation waits for it to finish; closing during the delay cancels the show.
+- Animations use unscaled time, so dialogs work while the game is paused.
+- `ScrollRect`s are disabled while the dialog animates in.
+- Sound, analytics and input blocking are yours to plug in through `DialogShown`, `DialogClosed`, `ModalsClosed` and `Dialog.OnBlockUiRequested`.
+
+### Migrating a project-local `Dialog.cs`
+**Tools → Wagenheimer → Rewired Helper → Migrate** swaps the script references, adds the namespace and adapts the
+prefabs/scenes (missing `CanvasGroup`, scale-in, sprite fade). API differences left to fix by hand: the legacy
+`OnClose` is now `OnClosed`, and `onClose` is no longer the 5th positional argument of `ShowDialog`.
 
 ### Configurations & Advanced Effects
 You can customize transitions directly in the `Dialog` Inspector:

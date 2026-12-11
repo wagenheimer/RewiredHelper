@@ -13,13 +13,15 @@ namespace Wagenheimer.RewiredHelper.Editor
     /// <c>Dialog.cs</c> (global namespace, Assembly-CSharp) onto this package's dialog types
     /// (<see cref="Wagenheimer.RewiredHelper.UI.Dialog"/> / <c>ModalDialogStack</c> / legacy <c>Dialogs</c>).
     ///
-    /// It performs three steps, all idempotent:
+    /// It performs these steps, all idempotent:
     /// <list type="number">
     /// <item>Deletes the legacy <c>Dialog.cs</c> script(s) and their <c>.meta</c>.</item>
     /// <item>Repoints every serialized reference (prefabs, scenes, assets, controllers) from the
     /// legacy script GUID to this package's <c>Dialog</c> script GUID, so no "Missing Script" appears.</item>
     /// <item>Adds <c>using Wagenheimer.RewiredHelper.UI;</c> to project scripts that reference the
     /// legacy types but do not import the namespace yet.</item>
+    /// <item>Adapts the migrated dialogs to behaviours the legacy script had in code (see <see cref="LegacyTraits"/>):
+    /// adds missing <see cref="CanvasGroup"/>s, keeps the "scale in" of panels that had none, and keeps sprite fading.</item>
     /// </list>
     ///
     /// The migration is intentionally conservative: it never rewrites identifiers, only adds a
@@ -81,7 +83,18 @@ namespace Wagenheimer.RewiredHelper.Editor
                     "Migrate", "Cancel"))
                 return;
 
-            var repointed = RepointSerializedReferences(legacy, newGuid);
+            if (!interactive && AnySceneDirty())
+            {
+                Debug.LogWarning("[RewiredHelper] MigrateSilent: save the open scenes first.");
+                return;
+            }
+
+            if (interactive && !UnityEditor.SceneManagement.EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+
+            var traits = LegacyTraits.From(legacy.Select(l => File.ReadAllText(ToAbsolute(l.path))));
+            var migratedFiles = new List<string>();
+            var repointed = RepointSerializedReferences(legacy, newGuid, migratedFiles);
 
             foreach (var l in legacy)
                 AssetDatabase.DeleteAsset(l.path);
@@ -92,9 +105,11 @@ namespace Wagenheimer.RewiredHelper.Editor
 
             AssetDatabase.Refresh();
 
+            var adapted = AdaptMigratedDialogs(migratedFiles, traits);
+
             Debug.Log($"[RewiredHelper] Legacy Dialog migration complete. " +
                       $"Deleted {legacy.Count} script(s), repointed {repointed} asset(s), " +
-                      $"added the namespace using to {usingAdded} script(s).");
+                      $"added the namespace using to {usingAdded} script(s), adapted {adapted} dialog(s).");
         }
 
         // ── discovery ──────────────────────────────────────────────────────────────
@@ -168,7 +183,8 @@ namespace Wagenheimer.RewiredHelper.Editor
 
         // ── serialized reference remap ─────────────────────────────────────────────
 
-        private static int RepointSerializedReferences(List<(string path, string guid)> legacy, string newGuid)
+        private static int RepointSerializedReferences(List<(string path, string guid)> legacy, string newGuid,
+            List<string> changedFiles)
         {
             var legacyGuids = new HashSet<string>(legacy.Select(l => l.guid));
             var dataPath = ToAbsolute("Assets");
@@ -189,11 +205,126 @@ namespace Wagenheimer.RewiredHelper.Editor
                 if (updated != text)
                 {
                     File.WriteAllText(file, updated);
+                    changedFiles.Add(ToAssetPath(file));
                     changed++;
                 }
             }
 
             return changed;
+        }
+
+        // ── behaviour adaptation ───────────────────────────────────────────────────
+
+        /// <summary>What the legacy script did in code that the package expresses as component settings.</summary>
+        public readonly struct LegacyTraits
+        {
+            /// <summary>Panels without a CanvasGroup scaled in from zero instead of fading.</summary>
+            public readonly bool ScalesPanelsWithoutCanvasGroup;
+
+            /// <summary>Child SpriteRenderers were faded together with the panel.</summary>
+            public readonly bool FadesSprites;
+
+            public LegacyTraits(bool scalesPanelsWithoutCanvasGroup, bool fadesSprites)
+            {
+                ScalesPanelsWithoutCanvasGroup = scalesPanelsWithoutCanvasGroup;
+                FadesSprites = fadesSprites;
+            }
+
+            public static LegacyTraits From(IEnumerable<string> sources)
+            {
+                var code = StripComments(string.Join("\n", sources));
+                return new LegacyTraits(code.Contains("DOScale"), code.Contains("SpriteRenderer"));
+            }
+        }
+
+        /// <summary>Applies <paramref name="traits"/> to one migrated dialog. Returns true when it changed.</summary>
+        public static bool AdaptDialog(UI.Dialog dialog, LegacyTraits traits) =>
+            AdaptDialog(dialog, traits, dialog.TryGetComponent<CanvasGroup>(out _));
+
+        /// <summary>Same, stating whether the panel had a CanvasGroup under the legacy script.</summary>
+        public static bool AdaptDialog(UI.Dialog dialog, LegacyTraits traits, bool hadCanvasGroup)
+        {
+            var changed = false;
+            if (!hadCanvasGroup)
+            {
+                dialog.gameObject.AddComponent<CanvasGroup>();
+                changed = true;
+            }
+
+            var serialized = new SerializedObject(dialog);
+
+            if (!hadCanvasGroup && traits.ScalesPanelsWithoutCanvasGroup && dialog.ShowEffect == UI.ShowDialogEffect.Fade)
+            {
+                serialized.FindProperty(nameof(UI.Dialog.ShowEffect)).intValue = (int)UI.ShowDialogEffect.Scale;
+                serialized.FindProperty(nameof(UI.Dialog.StartScale)).floatValue = 0f;
+            }
+            else if (hadCanvasGroup && traits.FadesSprites && !dialog.UseFadeSpriteRenderers
+                     && dialog.GetComponentsInChildren<SpriteRenderer>(true).Length > 0)
+            {
+                serialized.FindProperty(nameof(UI.Dialog.UseFadeSpriteRenderers)).boolValue = true;
+            }
+
+            if (!serialized.ApplyModifiedPropertiesWithoutUndo()) return changed;
+
+            PrefabUtility.RecordPrefabInstancePropertyModifications(dialog);
+            return true;
+        }
+
+        private static int AdaptMigratedDialogs(List<string> files, LegacyTraits traits)
+        {
+            var adapted = 0;
+            bool AdaptAll(GameObject root)
+            {
+                var changed = false;
+                foreach (var dialog in root.GetComponentsInChildren<UI.Dialog>(true))
+                {
+                    if (!AdaptDialog(dialog, traits)) continue;
+                    adapted++;
+                    changed = true;
+                }
+                return changed;
+            }
+
+            // Prefabs first, so scene instances inherit the values instead of overriding them.
+            foreach (var path in files.Where(f => f.EndsWith(".prefab", System.StringComparison.OrdinalIgnoreCase)))
+            {
+                var root = PrefabUtility.LoadPrefabContents(path);
+                try
+                {
+                    if (AdaptAll(root)) PrefabUtility.SaveAsPrefabAsset(root, path);
+                }
+                finally
+                {
+                    PrefabUtility.UnloadPrefabContents(root);
+                }
+            }
+
+            var scenes = files.Where(f => f.EndsWith(".unity", System.StringComparison.OrdinalIgnoreCase)).ToList();
+            if (scenes.Count == 0) return adapted;
+
+            var setup = UnityEditor.SceneManagement.EditorSceneManager.GetSceneManagerSetup();
+            foreach (var path in scenes)
+            {
+                var scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path);
+                var changed = false;
+                foreach (var root in scene.GetRootGameObjects()) changed |= AdaptAll(root);
+                if (!changed) continue;
+
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
+                UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+            }
+
+            if (setup.Length > 0 && setup.All(s => !string.IsNullOrEmpty(s.path)))
+                UnityEditor.SceneManagement.EditorSceneManager.RestoreSceneManagerSetup(setup);
+
+            return adapted;
+        }
+
+        private static bool AnySceneDirty()
+        {
+            for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++)
+                if (UnityEngine.SceneManagement.SceneManager.GetSceneAt(i).isDirty) return true;
+            return false;
         }
 
         // ── using injection ────────────────────────────────────────────────────────
@@ -215,8 +346,12 @@ namespace Wagenheimer.RewiredHelper.Editor
                 if (assetPath.IndexOf("/Plugins/", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 if (assetPath.IndexOf("/ThirdParty/", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
 
+                if (assetPath.StartsWith("Assets/Rewired/", System.StringComparison.OrdinalIgnoreCase)) continue;
+
                 var text = File.ReadAllText(file);
                 if (text.Contains(PackageUsing)) continue;
+                // A script with its own Dialog type would become ambiguous with the using.
+                if (Regex.IsMatch(StripComments(text), @"\b(class|struct|enum)\s+Dialog\b")) continue;
                 if (!NeedsNamespace(text)) continue;
 
                 var updated = InsertUsing(text);
@@ -233,7 +368,7 @@ namespace Wagenheimer.RewiredHelper.Editor
         private static bool NeedsNamespace(string text)
         {
             // Comments/strings mention "Dialog" a lot (third-party plugins), so look at code only.
-            var code = StripComments(text);
+            var code = Regex.Replace(StripComments(text), "\"(\\\\.|[^\"\\\\\n])*\"", "\"\"");
 
             if (StrongTokens.Any(code.Contains)) return true;
             return Regex.IsMatch(code, @"\bDialog\b") || Regex.IsMatch(code, @"\bDialogs\b");

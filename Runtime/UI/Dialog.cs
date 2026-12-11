@@ -157,8 +157,18 @@ namespace Wagenheimer.RewiredHelper.UI
 
         // A dialog disabled mid animation (CloseModals, scene change, parent hidden) or after a fade out
         // must not stay invisible, shrunk or off screen when something enables it again.
+        private bool _raycastsBlockedByHide;
+
+        private void RestoreRaycasts()
+        {
+            if (!_raycastsBlockedByHide) return;
+            _raycastsBlockedByHide = false;
+            if (_canvasGroup != null) _canvasGroup.blocksRaycasts = true;
+        }
+
         private void RestoreRestState()
         {
+            RestoreRaycasts();
             if (_canvasGroup != null) _canvasGroup.alpha = 1;
             if (_originalLocalScale != Vector3.zero) transform.localScale = _originalLocalScale;
             if (_rectTransform != null && ShowEffect is ShowDialogEffect.Move or ShowDialogEffect.FadeAndMove)
@@ -245,6 +255,7 @@ namespace Wagenheimer.RewiredHelper.UI
         internal void PlayShow(float delay, Action onComplete)
         {
             IsPlayingHide = false;
+            RestoreRaycasts();
             IsPlayingShow = true;
             _pendingHide = null;
             _showStartsAt = Time.unscaledTime + delay;
@@ -329,7 +340,12 @@ namespace Wagenheimer.RewiredHelper.UI
                 return;
             }
 
-            _ = Group;
+            // A second tap during the close animation must not run the button's action again.
+            if (Group.blocksRaycasts)
+            {
+                Group.blocksRaycasts = false;
+                _raycastsBlockedByHide = true;
+            }
             IsPlayingShow = false;
             IsPlayingHide = true;
             Action onHideComplete = () =>

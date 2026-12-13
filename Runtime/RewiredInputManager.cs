@@ -61,7 +61,7 @@ namespace Wagenheimer.RewiredHelper
         [Tooltip("Off (recommended): pause behavior is chosen automatically for the build platform (mobile: silent, no tap-to-resume; desktop/console: overlay, resume on input). Turn on only to override the three settings below.")]
         public bool OverridePlatformDefaults;
 
-        [Tooltip("What happens when the app goes to the background. Auto = Silent on Android/iOS, Overlay elsewhere. Off = nothing; Silent = raises OnPauseChanged only (no overlay, Time.timeScale untouched - the OS already suspends the app); Overlay = freezes time and shows GamePaused.")]
+        [Tooltip("What happens when the app goes to the background. Auto = Silent on Android/iOS, Overlay elsewhere. Off = nothing; Silent = raises OnPauseChanged only (no overlay, Time.timeScale untouched - the OS already suspends the app); Overlay = freezes time and shows GamePaused. The automatic pause never happens in the Unity Editor (Play Mode would freeze every time the Game view loses focus); use the Dashboard's Test Pause to preview the screen there.")]
         public AppBackgroundPauseMode PauseOnAppBackground = AppBackgroundPauseMode.Auto;
 
         [Tooltip("Pause when the active controller disconnects. Auto = off on Android/iOS (Bluetooth pads and remotes come and go, touch play does not need it), on elsewhere.")]

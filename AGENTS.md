@@ -42,6 +42,11 @@ UPM package. Repo root = package root, installed via git URL, no wrapper Unity p
   runtime (`RewiredInputManager.IsTelevisionDevice`) and get the desktop policy. The pause screen is deliberately NOT auto-created at runtime: a missing `GamePaused` must FAIL the audit
   (`AuditPauseScreen`, checked for every platform class). Do not add "fix it" buttons for the
   pause policy: it is automatic, an override is a deliberate user choice and is only reported.
+  The automatic app-background pause is skipped in the Unity Editor (`ShouldPauseForAppBackground` in
+  `RewiredInputManager.Pause.cs`, pure and unit-tested): with Run In Background off, Play Mode reports
+  "backgrounded" every time the Game view loses focus, which would freeze the game and pop the pause screen
+  at the developer. Do not remove that guard — manual pauses (`RequestPause`, Dashboard Test Pause),
+  controller disconnect and the Steam overlay still work in Play Mode, and builds keep the platform policy.
 - `Runtime/RewiredHelper.cs` — a global-namespace `RewiredHelper : RewiredInputManager` backward-compatibility
   subclass (`[AddComponentMenu("")]`, hidden from the Add Component menu) for projects that never renamed their
   component. `[CustomEditor(typeof(RewiredInputManager), editorForChildClasses: true)]` makes the custom

@@ -335,20 +335,37 @@ namespace Wagenheimer.RewiredHelper
                 _pauseController.ResumeFrozen();
         }
 
+        /// <summary>
+        /// Pure rule behind <see cref="OnApplicationPause"/>: the automatic app-background reason is only
+        /// tracked in a player. In the Unity Editor, Play Mode is reported as "backgrounded" every time the
+        /// Game view loses focus while Run In Background is off (clicking the Inspector, Console or any other
+        /// pane), so honoring it would freeze the game and pop the pause screen at the developer nonstop.
+        /// Manual pauses (<see cref="RequestPause"/>) and the other reasons still work in the Editor, so the
+        /// pause screen remains testable through the Dashboard's Test Pause button.
+        /// </summary>
+        public static bool ShouldPauseForAppBackground(AppBackgroundPauseMode mode, bool isEditor)
+            => mode != AppBackgroundPauseMode.Off && !isEditor;
+
         private void OnApplicationPause(bool pauseStatus)
         {
             var mode = EffectiveAppBackgroundMode;
-            if (mode == AppBackgroundPauseMode.Off) return;
 
-            if (pauseStatus)
+            if (!pauseStatus)
             {
-                TryAutoPause(PauseReason.AppBackground, freeze: mode == AppBackgroundPauseMode.Overlay);
+                // A silent pause has nothing for the player to dismiss, so release it on return. Nothing was
+                // registered in the Editor, but the call is harmless and keeps one code path for both.
+                if (mode == AppBackgroundPauseMode.Silent) _pauseController?.Resume(PauseReason.AppBackground);
+                return;
             }
-            else if (mode == AppBackgroundPauseMode.Silent)
-            {
-                // A silent pause has nothing for the player to dismiss, so release it on return.
-                _pauseController?.Resume(PauseReason.AppBackground);
-            }
+
+#if UNITY_EDITOR
+            const bool isEditor = true;
+#else
+            const bool isEditor = false;
+#endif
+            if (!ShouldPauseForAppBackground(mode, isEditor)) return;
+
+            TryAutoPause(PauseReason.AppBackground, freeze: mode == AppBackgroundPauseMode.Overlay);
         }
 
         private void OnJoystickDisconnected(Controller controller)

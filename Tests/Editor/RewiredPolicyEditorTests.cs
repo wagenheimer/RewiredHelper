@@ -73,6 +73,23 @@ namespace Wagenheimer.RewiredHelper.Tests
         }
 
         [Test]
+        public void AppBackgroundPause_IsNeverAutomaticInTheUnityEditor()
+        {
+            // With Run In Background off, Play Mode reports "backgrounded" every time the Game view loses
+            // focus: freezing the game and showing the pause screen there is dev noise, not a paused player.
+            Assert.IsFalse(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Overlay, isEditor: true));
+            Assert.IsFalse(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Silent, isEditor: true));
+        }
+
+        [Test]
+        public void AppBackgroundPause_InAPlayer_FollowsTheResolvedPolicy()
+        {
+            Assert.IsTrue(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Overlay, isEditor: false));
+            Assert.IsTrue(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Silent, isEditor: false));
+            Assert.IsFalse(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Off, isEditor: false));
+        }
+
+        [Test]
         public void StoredForcedValues_AreIgnoredUntilOverrideIsEnabled()
         {
             _manager.PauseOnAppBackground = AppBackgroundPauseMode.Overlay;

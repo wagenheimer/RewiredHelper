@@ -59,6 +59,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             ("Mobile", "mob_osk", "Text fields can be typed into with a gamepad (Steam Deck Verified requirement)", "A RewiredOnScreenKeyboard in the scene covers every TMP_InputField automatically; test with a controller, no keyboard/mouse."),
             ("Desktop / Console", "pc_steam", "Steam overlay pauses and resumes (SteamManager auto-detected)", "Requires the Steamworks.NET package."),
             ("Desktop / Console", "pc_disconnect", "Unplugging the active pad pauses; replugging resumes", "Consoles wait a 2 s grace period before pausing."),
+            ("Desktop / Console", "pc_editor_bg", "Play Mode does not pause when the Game view loses focus", "The Editor skips the automatic app-background pause; preview the pause screen with the Dashboard's Test Pause."),
             ("Desktop / Console", "pc_cursor", "Custom cursor texture is Read/Write, uncompressed, no mipmaps", "Otherwise the OS cannot read the pixels."),
             ("UI / Modal", "ui_stack", "Escape/Return hit the top-most Dialog", "DefaultModalStackProvider passed to Configure()."),
             ("UI / Modal", "ui_visibility", "InputVisibilityController shows the right UI per input type", "Touch, mouse/keyboard and joystick variants."),

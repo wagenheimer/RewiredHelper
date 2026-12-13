@@ -30,6 +30,8 @@ This file lists the items that cannot be verified from source. The Dashboard **C
 ## Desktop / Console
 - [ ] Steam overlay pauses and resumes; `RewiredInputManager.SteamIsInitialized` is assigned.
 - [ ] Unplugging the active pad pauses; replugging resumes (consoles wait 2 s first).
+- [ ] Clicking the Inspector/Console in Play Mode does **not** pause the game: the Editor skips the automatic
+      app-background pause. Preview the pause screen with the Dashboard's **Test Pause / Resume** instead.
 - [ ] Custom cursor texture is Read/Write enabled, uncompressed, no mipmaps.
 
 ## UI / Modal

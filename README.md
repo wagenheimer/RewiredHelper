@@ -477,6 +477,15 @@ Why mobile differs: the OS already suspends the app, and notification shade / ad
 all raise `OnApplicationPause`, so a "GAME PAUSED" overlay popping up constantly is noise. Bluetooth pads and
 remotes connect/disconnect often, and "tap anywhere to resume" leaks taps into gameplay.
 
+**In the Unity Editor the automatic app-background pause is skipped.** With *Run In Background* off, Play Mode
+counts as "backgrounded" every time the Game view loses focus (clicking the Inspector, Console, Project or
+another pane), so the desktop policy would freeze the game and show the pause screen while you are just
+editing. The Editor is a development environment, not a backgrounded player: the reason is never registered
+in Play Mode, and `OnApplicationPause` does nothing there. Builds are unaffected and keep the platform policy.
+To preview the pause screen in Play Mode, use the Dashboard's **Test Pause / Resume** (or
+`RewiredInputManager.Instance.RequestPause()`); controller-disconnect and Steam-overlay pauses still behave
+exactly as in a build. Only the automatic app-background pause is skipped.
+
 `Time.timeScale` is only touched while a *frozen* pause is active: the manager saves the value it found and
 restores it, and if your game changed the time scale meanwhile, your value wins.
 

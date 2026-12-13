@@ -308,7 +308,8 @@ namespace Wagenheimer.RewiredHelper.Editor
             {
                 ("Pause policy for the build platform",
                  $"Build target {target}: app background = {policy.AppBackground}, pause on controller disconnect = {OnOff(policy.PauseOnControllerDisconnect)}, " +
-                 $"tap to resume = {OnOff(policy.ResumeOnAnyInput)}. Android TV / Fire TV devices switch to the desktop policy at runtime."),
+                 $"tap to resume = {OnOff(policy.ResumeOnAnyInput)}. Android TV / Fire TV devices switch to the desktop policy at runtime. " +
+                 "The Editor skips the automatic app-background pause in Play Mode (use Test Pause to preview the screen; builds keep the policy above)."),
                 ("Steam overlay",
                  hasSteam ? "SteamManager found: the overlay pauses the game and resumes it when it closes."
                           : "No SteamManager in the project: nothing to configure (only used on Steam builds)."),

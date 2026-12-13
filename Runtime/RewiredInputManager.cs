@@ -90,6 +90,12 @@ namespace Wagenheimer.RewiredHelper
                  "gamepad or custom-cursor input makes Play Mode untestable). Turn it off to preview the exact " +
                  "per-device cursor behavior. Never compiled into a build.")]
         public bool KeepOsCursorVisibleInEditor = true;
+
+        [Tooltip("Editor only. Takes the automatic app-background pause in Play Mode exactly like a desktop build does. " +
+                 "Off (recommended): with Run In Background off, Play Mode counts as backgrounded every time the Game view " +
+                 "loses focus (clicking the Inspector, Console or another pane), so the game would freeze and show the pause " +
+                 "screen while you edit. Use the Dashboard's Test Pause to preview the screen instead. Never compiled into a build.")]
+        public bool PauseInEditorPlayMode;
 #endif
 
         /// <summary>True when the visible pointer is the helper's GameCursor (gamepad / custom controller).</summary>

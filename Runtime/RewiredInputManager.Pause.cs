@@ -283,6 +283,9 @@ namespace Wagenheimer.RewiredHelper
         /// <summary>True while any pause reason is active (including silent ones).</summary>
         public bool IsPaused => _pauseController != null && _pauseController.IsPaused;
 
+        /// <summary>True while <paramref name="reason"/> is one of the active pause reasons (silent or frozen).</summary>
+        public bool IsPausedFor(PauseReason reason) => _pauseController != null && _pauseController.Has(reason);
+
         /// <summary>True while the game is frozen (Time.timeScale == 0 owned by this manager, overlay visible).</summary>
         public bool IsFrozen => _pauseController != null && _pauseController.IsFrozen;
 
@@ -337,14 +340,13 @@ namespace Wagenheimer.RewiredHelper
 
         /// <summary>
         /// Pure rule behind <see cref="OnApplicationPause"/>: the automatic app-background reason is only
-        /// tracked in a player. In the Unity Editor, Play Mode is reported as "backgrounded" every time the
-        /// Game view loses focus while Run In Background is off (clicking the Inspector, Console or any other
-        /// pane), so honoring it would freeze the game and pop the pause screen at the developer nonstop.
-        /// Manual pauses (<see cref="RequestPause"/>) and the other reasons still work in the Editor, so the
-        /// pause screen remains testable through the Dashboard's Test Pause button.
+        /// tracked in a player, or in the Editor when <c>Pause In Editor Play Mode</c> is explicitly turned on.
+        /// Play Mode is reported as "backgrounded" every time the Game view loses focus while Run In Background
+        /// is off, so by default the Editor would freeze the game and pop the pause screen at the developer
+        /// nonstop. <see cref="AppBackgroundPauseMode.Off"/> never pauses anywhere.
         /// </summary>
-        public static bool ShouldPauseForAppBackground(AppBackgroundPauseMode mode, bool isEditor)
-            => mode != AppBackgroundPauseMode.Off && !isEditor;
+        public static bool ShouldPauseForAppBackground(AppBackgroundPauseMode mode, bool isEditor, bool pauseInEditor = false)
+            => mode != AppBackgroundPauseMode.Off && (!isEditor || pauseInEditor);
 
         private void OnApplicationPause(bool pauseStatus)
         {
@@ -359,11 +361,10 @@ namespace Wagenheimer.RewiredHelper
             }
 
 #if UNITY_EDITOR
-            const bool isEditor = true;
+            if (!ShouldPauseForAppBackground(mode, isEditor: true, PauseInEditorPlayMode)) return;
 #else
-            const bool isEditor = false;
+            if (!ShouldPauseForAppBackground(mode, isEditor: false)) return;
 #endif
-            if (!ShouldPauseForAppBackground(mode, isEditor)) return;
 
             TryAutoPause(PauseReason.AppBackground, freeze: mode == AppBackgroundPauseMode.Overlay);
         }

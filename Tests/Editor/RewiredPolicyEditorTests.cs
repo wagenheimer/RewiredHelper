@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 
 using NUnit.Framework;
 
@@ -79,6 +80,9 @@ namespace Wagenheimer.RewiredHelper.Tests
             // focus: freezing the game and showing the pause screen there is dev noise, not a paused player.
             Assert.IsFalse(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Overlay, isEditor: true));
             Assert.IsFalse(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Silent, isEditor: true));
+
+            // The Editor-only opt-in restores the exact build behavior for whoever wants to test it there.
+            Assert.IsTrue(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Overlay, isEditor: true, pauseInEditor: true));
         }
 
         [Test]
@@ -87,6 +91,21 @@ namespace Wagenheimer.RewiredHelper.Tests
             Assert.IsTrue(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Overlay, isEditor: false));
             Assert.IsTrue(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Silent, isEditor: false));
             Assert.IsFalse(RewiredInputManager.ShouldPauseForAppBackground(AppBackgroundPauseMode.Off, isEditor: false));
+        }
+
+        [Test]
+        public void OnApplicationPause_InTheEditor_DoesNotPauseByDefault()
+        {
+            var onApplicationPause = typeof(RewiredInputManager)
+                .GetMethod("OnApplicationPause", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(onApplicationPause);
+
+            _manager.PauseInEditorPlayMode = false;
+            onApplicationPause.Invoke(_manager, new object[] { true });
+
+            Assert.IsFalse(_manager.IsPaused);
+            Assert.IsFalse(_manager.IsFrozen);
+            Assert.AreEqual(1f, Time.timeScale);
         }
 
         [Test]

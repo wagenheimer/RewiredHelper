@@ -484,7 +484,8 @@ editing. The Editor is a development environment, not a backgrounded player: the
 in Play Mode, and `OnApplicationPause` does nothing there. Builds are unaffected and keep the platform policy.
 To preview the pause screen in Play Mode, use the Dashboard's **Test Pause / Resume** (or
 `RewiredInputManager.Instance.RequestPause()`); controller-disconnect and Steam-overlay pauses still behave
-exactly as in a build. Only the automatic app-background pause is skipped.
+exactly as in a build. Only the automatic app-background pause is skipped — turn on the Editor-only
+**Pause In Editor Play Mode** on the manager to reproduce the real build behavior in Play Mode.
 
 `Time.timeScale` is only touched while a *frozen* pause is active: the manager saves the value it found and
 restores it, and if your game changed the time scale meanwhile, your value wins.

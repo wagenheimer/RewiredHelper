@@ -266,7 +266,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 SetLive("Policy", RewiredInputManager.IsMobilePolicyActive ? "mobile" : "desktop / console");
                 SetLive("Input", _manager.CurrentControllerType + (RewiredInputManager.IsUsingTouch ? " (touch)" : string.Empty));
                 SetLive("Controller", _manager.LastActiveController != null ? _manager.LastActiveController.name : "none");
-                SetLive("Paused", _manager.IsFrozen ? "frozen" : _manager.IsPaused ? "silent" : "no");
+                SetLive("Paused", PauseState(_manager));
                 SetLive("System UI", RewiredInputManager.IsSystemUiActive ? "active" : "idle");
                 SetLive("Configured", _manager.IsConfigured ? "yes" : "no");
                 SetLive("Steam overlay", _manager.IsSteamOverlayActive ? "open" : "closed");
@@ -283,6 +283,30 @@ namespace Wagenheimer.RewiredHelper.Editor
         {
             if (_liveValues.TryGetValue(key, out var label) && label.text != value)
                 label.text = value;
+        }
+
+        /// <summary>
+        /// The live Paused chip answers "why is it paused?", not just "is it": a silent pause and a frozen one look
+        /// the same in the inspector, and several reasons can be active at once.
+        /// </summary>
+        private static string PauseState(RewiredInputManager manager)
+        {
+            if (!manager.IsPaused) return "no";
+
+            var reasons = string.Empty;
+            AppendReason(PauseReason.AppBackground, "app background");
+            AppendReason(PauseReason.ControllerDisconnected, "controller disconnected");
+            AppendReason(PauseReason.SteamOverlay, "Steam overlay");
+            AppendReason(PauseReason.Manual, "manual");
+
+            return (manager.IsFrozen ? "frozen" : "silent") + (reasons.Length > 0 ? " (" + reasons + ")" : string.Empty);
+
+            void AppendReason(PauseReason reason, string label)
+            {
+                if (!manager.IsPausedFor(reason)) return;
+                if (reasons.Length > 0) reasons += ", ";
+                reasons += label;
+            }
         }
 
         #endregion
@@ -309,7 +333,8 @@ namespace Wagenheimer.RewiredHelper.Editor
                 ("Pause policy for the build platform",
                  $"Build target {target}: app background = {policy.AppBackground}, pause on controller disconnect = {OnOff(policy.PauseOnControllerDisconnect)}, " +
                  $"tap to resume = {OnOff(policy.ResumeOnAnyInput)}. Android TV / Fire TV devices switch to the desktop policy at runtime. " +
-                 "The Editor skips the automatic app-background pause in Play Mode (use Test Pause to preview the screen; builds keep the policy above)."),
+                 "In Play Mode the Editor skips the automatic app-background pause (Test Pause previews the screen; " +
+                 "turn on Pause In Editor Play Mode to reproduce the build behavior exactly). Builds keep the policy above."),
                 ("Steam overlay",
                  hasSteam ? "SteamManager found: the overlay pauses the game and resumes it when it closes."
                           : "No SteamManager in the project: nothing to configure (only used on Steam builds)."),
@@ -321,7 +346,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 ("Every build",
                  "The Unity Build Pipeline, Build Settings and CLI builds log the policy in use and warn about overrides that would break mobile."),
                 ("Steam Deck suspend/resume",
-                 "Detected via IsSteamRunningOnSteamDeck; OnApplicationFocus also drives the app-background pause so suspend/resume behaves like the classic desktop pause (needs Game Paused assigned)."),
+                 "Detected via SteamUtils.IsRunningOnSteamHardware (Steamworks.NET 2025.165.0+); OnApplicationFocus also drives the app-background pause so suspend/resume behaves like the classic desktop pause (needs Game Paused assigned)."),
                 ("Gamepad text input",
                  "A RewiredOnScreenKeyboard in the scene is shown/hidden automatically for any selected TMP_InputField — required for Steam Deck Verified.")
             };

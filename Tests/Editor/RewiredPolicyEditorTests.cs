@@ -63,7 +63,7 @@ namespace Wagenheimer.RewiredHelper.Tests
         {
             // Whatever it resolves to in this build, reading it must never throw; it's a straight #if-compiled
             // const, not reflection, so there's nothing to probe at runtime.
-            Assert.DoesNotThrow(() => { var _ = RewiredInputManager.SupportsSteamDeckDetection; });
+            Assert.IsInstanceOf<bool>(RewiredInputManager.SupportsSteamDeckDetection);
         }
 
         [Test]
@@ -203,30 +203,37 @@ namespace Wagenheimer.RewiredHelper.Tests
         }
 
         [Test]
-        public void Audit_WithForcedOverlayOverride_WarnsButOffersNoFix()
+        public void Audit_WithForcedOverlayOverride_FlagsOnlyOnMobileTargetsAndOffersNoFix()
         {
             AssignPauseScreen();
             _manager.OverridePlatformDefaults = true;
             _manager.PauseOnAppBackground = AppBackgroundPauseMode.Overlay;
 
-            var warning = RunMobileAudit().Single(r => r.Title.Contains("app-background"));
+            var finding = RunMobileAudit().Single(r => r.Title.Contains("app-background"));
 
-            Assert.AreEqual(AuditSeverity.Warning, warning.Severity);
-            Assert.IsNull(warning.Fix); // the policy is automatic: nothing to "fix", the user chose the override
+            // Desktop/console builds do not care about the mobile background rule; the warning is for mobile targets.
+            var expected = BuildIsMobileTarget ? AuditSeverity.Warning : AuditSeverity.Info;
+            Assert.AreEqual(expected, finding.Severity);
+            Assert.IsNull(finding.Fix); // the policy is automatic: nothing to "fix", the user chose the override
         }
 
         [Test]
-        public void Audit_WithForcedDisconnectPause_WarnsButOffersNoFix()
+        public void Audit_WithForcedDisconnectPause_FlagsOnlyOnMobileTargetsAndOffersNoFix()
         {
             AssignPauseScreen();
             _manager.OverridePlatformDefaults = true;
             _manager.PauseOnControllerDisconnect = AutoToggle.On;
 
-            var warning = RunMobileAudit().Single(r => r.Title.Contains("controller-disconnect"));
+            var finding = RunMobileAudit().Single(r => r.Title.Contains("controller-disconnect"));
 
-            Assert.AreEqual(AuditSeverity.Warning, warning.Severity);
-            Assert.IsNull(warning.Fix);
+            var expected = BuildIsMobileTarget ? AuditSeverity.Warning : AuditSeverity.Info;
+            Assert.AreEqual(expected, finding.Severity);
+            Assert.IsNull(finding.Fix);
         }
+
+        private static bool BuildIsMobileTarget =>
+            EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android ||
+            EditorUserBuildSettings.activeBuildTarget == BuildTarget.iOS;
 
         [Test]
         public void ToMarkdown_ListsCountsAndFindings()

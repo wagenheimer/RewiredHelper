@@ -89,61 +89,116 @@ namespace Wagenheimer.RewiredHelper.Editor
             migratedText = sourceText;
             if (string.IsNullOrEmpty(sourceText)) return false;
 
-            bool changed = false;
-
             // 1. Try full MainBase block (!IsUiBlocked + Escape + Return)
-            if (LegacyMainBaseBlock.IsMatch(migratedText))
-            {
-                migratedText = LegacyMainBaseBlock.Replace(migratedText, m =>
+            if (TryReplaceUncommented(LegacyMainBaseBlock, sourceText, m =>
                 {
                     string ind = m.Groups["indent"].Value;
                     return $"{ind}// [RewiredHelper Migration] Manual Escape/Return handling disabled here.\n" +
                            $"{ind}// RewiredInputManager already closes modals (Dialogs.Modals) and presses EscapeButton /\n" +
                            $"{ind}// ReturnEscapeEvent for both keyboard and gamepad.\n" +
                            $"{ind}/*\n{m.Value}\n{ind}*/";
-                });
-                changed = true;
-            }
+                }, out migratedText)) return true;
+
             // 2. Try Escape + Return pair
-            else if (LegacyEscapeReturnPair.IsMatch(migratedText))
-            {
-                migratedText = LegacyEscapeReturnPair.Replace(migratedText, m =>
+            if (TryReplaceUncommented(LegacyEscapeReturnPair, sourceText, m =>
                 {
                     string ind = m.Groups["indent"].Value;
                     return $"{ind}// [RewiredHelper Migration] Manual Escape/Return handling disabled here.\n" +
                            $"{ind}// RewiredInputManager already closes modals (Dialogs.Modals) and presses EscapeButton /\n" +
                            $"{ind}// ReturnEscapeEvent for both keyboard and gamepad.\n" +
                            $"{ind}/*\n{m.Value}\n{ind}*/";
-                });
-                changed = true;
-            }
-            else
+                }, out migratedText)) return true;
+
+            // 3. Try individual Escape / Return blocks (both can exist in the same file)
+            if (TryReplaceUncommented(LegacyEscapeBlock, sourceText, m =>
+                {
+                    string ind = m.Groups["indent"].Value;
+                    return $"{ind}// [RewiredHelper Migration] Manual Escape disabled (handled by RewiredInputManager):\n" +
+                           $"{ind}/*\n{m.Value}\n{ind}*/";
+                }, out migratedText))
             {
-                // 3. Try individual Escape / Return blocks
-                if (LegacyEscapeBlock.IsMatch(migratedText))
+                TryReplaceUncommented(LegacyReturnBlock, migratedText, m =>
                 {
-                    migratedText = LegacyEscapeBlock.Replace(migratedText, m =>
-                    {
-                        string ind = m.Groups["indent"].Value;
-                        return $"{ind}// [RewiredHelper Migration] Manual Escape disabled (handled by RewiredInputManager):\n" +
-                               $"{ind}/*\n{m.Value}\n{ind}*/";
-                    });
-                    changed = true;
-                }
-
-                if (LegacyReturnBlock.IsMatch(migratedText))
-                {
-                    migratedText = LegacyReturnBlock.Replace(migratedText, m =>
-                    {
-                        string ind = m.Groups["indent"].Value;
-                        return $"{ind}// [RewiredHelper Migration] Manual Return disabled (handled by RewiredInputManager):\n" +
-                               $"{ind}/*\n{m.Value}\n{ind}*/";
-                    });
-                    changed = true;
-                }
+                    string ind = m.Groups["indent"].Value;
+                    return $"{ind}// [RewiredHelper Migration] Manual Return disabled (handled by RewiredInputManager):\n" +
+                           $"{ind}/*\n{m.Value}\n{ind}*/";
+                }, out var bothReplaced);
+                migratedText = bothReplaced;
+                return true;
             }
 
+            if (TryReplaceUncommented(LegacyReturnBlock, sourceText, m =>
+                {
+                    string ind = m.Groups["indent"].Value;
+                    return $"{ind}// [RewiredHelper Migration] Manual Return disabled (handled by RewiredInputManager):\n" +
+                           $"{ind}/*\n{m.Value}\n{ind}*/";
+                }, out migratedText)) return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// Replaces matches that are real code only. A block that was already commented out by a previous run
+        /// still contains the legacy text, so matching inside a <c>/* ... */</c> comment would wrap it again
+        /// and break idempotency.
+        /// </summary>
+        private static bool TryReplaceUncommented(Regex regex, string text, MatchEvaluator replacement, out string result)
+        {
+            bool changed = false;
+            result = regex.Replace(text, m =>
+            {
+                if (IsInsideBlockComment(text, m.Index)) return m.Value;
+                changed = true;
+                return replacement(m);
+            });
             return changed;
+        }
+
+        private static bool IsInsideBlockComment(string text, int position)
+        {
+            bool inBlock = false, inLine = false, inString = false, inVerbatim = false, inChar = false;
+            for (int i = 0; i < position; i++)
+            {
+                char c = text[i];
+                char n = i + 1 < position ? text[i + 1] : '\0';
+
+                if (inLine)
+                {
+                    if (c == '\n') inLine = false;
+                    continue;
+                }
+                if (inBlock)
+                {
+                    if (c == '*' && n == '/') { inBlock = false; i++; }
+                    continue;
+                }
+                if (inString)
+                {
+                    if (c == '\\') { i++; continue; }
+                    if (c == '"') inString = false;
+                    continue;
+                }
+                if (inVerbatim)
+                {
+                    if (c == '"' && n == '"') { i++; continue; }
+                    if (c == '"') inVerbatim = false;
+                    continue;
+                }
+                if (inChar)
+                {
+                    if (c == '\\') { i++; continue; }
+                    if (c == '\'') inChar = false;
+                    continue;
+                }
+
+                if (c == '/' && n == '/') { inLine = true; i++; }
+                else if (c == '/' && n == '*') { inBlock = true; i++; }
+                else if (c == '@' && n == '"') { inVerbatim = true; i++; }
+                else if (c == '"') inString = true;
+                else if (c == '\'') inChar = true;
+            }
+
+            return inBlock;
         }
 
         /// <summary>Backups live in Library so Unity never imports them as assets (a .bak under Assets gets a .meta and shows up in the Project).</summary>

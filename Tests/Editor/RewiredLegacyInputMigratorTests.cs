@@ -45,7 +45,7 @@ namespace Wagenheimer.RewiredHelper.Tests
 
             Assert.IsTrue(changed);
             StringAssert.Contains("[RewiredHelper Migration]", migrated);
-            StringAssert.Contains("O tratamento manual de Escape e Return foi desativado aqui", migrated);
+            StringAssert.Contains("Manual Escape/Return handling disabled here.", migrated);
             StringAssert.Contains("/*", migrated);
             StringAssert.Contains("*/", migrated);
             StringAssert.Contains("deltaTime +=", migrated);
@@ -73,6 +73,61 @@ namespace Wagenheimer.RewiredHelper.Tests
             bool secondRun = RewiredLegacyInputMigrator.TryMigrateScriptText(firstMigration, out string secondMigration);
 
             Assert.IsFalse(secondRun);
+            Assert.AreEqual(firstMigration, secondMigration);
+        }
+
+        [Test]
+        public void TryMigrateScriptText_IndividualEscapeIsIdempotent()
+        {
+            string script = @"
+    void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.Escape)) ReturnEscapeEvent.EscapePressed = true;
+    }
+";
+            Assert.IsTrue(RewiredLegacyInputMigrator.TryMigrateScriptText(script, out string firstMigration));
+            StringAssert.Contains("Manual Escape disabled", firstMigration);
+
+            Assert.IsFalse(RewiredLegacyInputMigrator.TryMigrateScriptText(firstMigration, out string secondMigration));
+            Assert.AreEqual(firstMigration, secondMigration);
+        }
+
+        [Test]
+        public void TryMigrateScriptText_IndividualReturnIsIdempotent()
+        {
+            string script = @"
+    void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.Return)) ReturnEscapeEvent.OkPressed = true;
+    }
+";
+            Assert.IsTrue(RewiredLegacyInputMigrator.TryMigrateScriptText(script, out string firstMigration));
+            StringAssert.Contains("Manual Return disabled", firstMigration);
+
+            Assert.IsFalse(RewiredLegacyInputMigrator.TryMigrateScriptText(firstMigration, out string secondMigration));
+            Assert.AreEqual(firstMigration, secondMigration);
+        }
+
+        [Test]
+        public void TryMigrateScriptText_PairIsIdempotent()
+        {
+            string script = @"
+    void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            ReturnEscapeEvent.EscapePressed = true;
+        }
+        if (Input.GetKeyDown(KeyCode.Return))
+        {
+            ReturnEscapeEvent.OkPressed = true;
+        }
+    }
+";
+            Assert.IsTrue(RewiredLegacyInputMigrator.TryMigrateScriptText(script, out string firstMigration));
+            StringAssert.Contains("[RewiredHelper Migration]", firstMigration);
+
+            Assert.IsFalse(RewiredLegacyInputMigrator.TryMigrateScriptText(firstMigration, out string secondMigration));
             Assert.AreEqual(firstMigration, secondMigration);
         }
     }

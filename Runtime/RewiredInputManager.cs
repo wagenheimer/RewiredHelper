@@ -938,9 +938,27 @@ namespace Wagenheimer.RewiredHelper
                    (GameCursor != null && GameCursor.enabled);
         }
 
+        /// <summary>
+        /// Rumbles the player's gamepads on both motors at <paramref name="motorLevel"/> (0-1) for
+        /// <paramref name="duration"/> seconds. Motor 0 is the low-frequency (heavy) motor and motor 1 the
+        /// high-frequency (light) one on XInput/DualShock pads; driving only motor 0 made short, weak pulses
+        /// almost impossible to feel, so both are driven now. Use the 3-argument overload to set them apart.
+        /// </summary>
         public void Vibrate(float motorLevel = 1f, float duration = 0.25f)
         {
-            Player.SetVibration(0, motorLevel, duration);
+            Vibrate(motorLevel, motorLevel, duration);
+        }
+
+        /// <summary>
+        /// Rumbles the player's gamepads: <paramref name="lowFrequency"/> on motor 0 (heavy rumble) and
+        /// <paramref name="highFrequency"/> on motor 1 (light buzz), both 0-1, for <paramref name="duration"/>
+        /// seconds. Pads with a single motor ignore motor 1. A level of 0 leaves that motor alone.
+        /// </summary>
+        public void Vibrate(float lowFrequency, float highFrequency, float duration)
+        {
+            if (Player == null) return;
+            if (lowFrequency > 0f) Player.SetVibration(0, Mathf.Clamp01(lowFrequency), duration);
+            if (highFrequency > 0f) Player.SetVibration(1, Mathf.Clamp01(highFrequency), duration);
         }
 
         private void UpdateUIForInputType()

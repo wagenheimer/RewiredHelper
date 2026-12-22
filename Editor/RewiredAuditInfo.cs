@@ -113,6 +113,10 @@ namespace Wagenheimer.RewiredHelper.Editor
                 "A gamepad or Steam Deck player needs a way to type (required by Valve's Deck Verified). One keyboard in the scene covers every TMP_InputField; it opens by itself on Steam Deck.",
                 "RewiredInputManager.ShowOnScreenKeyboardOnGamepadTextInput = true;\nRewiredInputManager.OnScreenKeyboardOnlyOnSteamDeck = true;   // Editor always shows it", KeyboardObject),
 
+            ["Back button is safe while typing on the on-screen keyboard"] = new AuditInfo(
+                "An open keyboard owns Back (B) and Menu (Start): Back only closes the keyboard, Menu confirms the text. Scripts reading those buttons directly from Rewired would still close the form.",
+                "RewiredInputManager.GetButtonDown(\"BackButton\")   // false while the keyboard is using it\nRewiredInputManager.IsOwnedByOnScreenKeyboard(\"BackButton\")", KeyboardObject),
+
             ["Steamworks.NET supports Steam Deck detection"] = new AuditInfo(
                 "Steam Deck detection (suspend/resume handling, keyboard) needs a Steamworks.NET with SteamUtils.IsRunningOnSteamHardware.",
                 "SteamUtils.IsRunningOnSteamHardware() == ESteamHardwareType.k_ESteamHardwareTypeSteamDeck"),

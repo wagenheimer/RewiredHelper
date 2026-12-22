@@ -132,6 +132,18 @@ namespace Wagenheimer.RewiredHelper.Tests
             Assert.AreEqual(expected, ProjectInputScanner.IsRawInputLine(line));
         }
 
+        [TestCase("if (player.GetButtonDown(\"BackButton\")) Close();", true)]
+        [TestCase("if (RewiredInputManager.Instance.Player.GetButtonDown( \"MenuButton\" )) Close();", true)]
+        [TestCase("if (RewiredInputManager.GetButtonDown(\"BackButton\")) Close();", false)]
+        [TestCase("if (RewiredHelper.GetButton(\"BackButton\")) Close();", false)]
+        [TestCase("if (player.GetButtonDown(\"Jump\")) Jump();", false)]
+        [TestCase("// player.GetButtonDown(\"BackButton\")", false)]
+        [TestCase(null, false)]
+        public void DirectBackInput_IsFlaggedOnlyWhenItBypassesTheKeyboard(string line, bool expected)
+        {
+            Assert.AreEqual(expected, ProjectInputScanner.IsDirectBackInputLine(line));
+        }
+
         [TestCase("Cursor.visible = false;", true)]
         [TestCase("UnityEngine.Cursor.SetCursor(tex, Vector2.zero, CursorMode.Auto);", true)]
         [TestCase("// Cursor.visible = false;", false)]

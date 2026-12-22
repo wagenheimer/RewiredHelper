@@ -358,6 +358,53 @@ namespace Wagenheimer.RewiredHelper.Tests
             Assert.IsFalse(RewiredInputManager.IsOnScreenKeyboardActive);
         }
 
+        /// <summary>B while typing used to press the Cancel button of the form behind, losing the text.</summary>
+        [Test]
+        public void BackPress_WithTheKeyboardOpen_OnlyClosesTheKeyboard()
+        {
+            RewiredInputManager.RegisterOnScreenKeyboard(_keyboard);
+            _keyboard.isActive = true;
+
+            Assert.IsTrue(RewiredInputManager.HandleKeyboardBackOrMenu(backPressed: true, menuPressed: false),
+                "the keyboard must consume the press");
+            Assert.IsFalse(_keyboard.isActive);
+
+            // Second press: nothing is open any more, so it reaches the form.
+            Assert.IsFalse(RewiredInputManager.HandleKeyboardBackOrMenu(backPressed: true, menuPressed: false));
+        }
+
+        /// <summary>Game scripts polling Back through the static methods must not see it while the player types.</summary>
+        [Test]
+        public void OpenKeyboard_OwnsBackAndMenu_ButNoOtherAction()
+        {
+            RewiredInputManager.RegisterOnScreenKeyboard(_keyboard);
+            _keyboard.isActive = true;
+
+            Assert.IsTrue(RewiredInputManager.IsOwnedByOnScreenKeyboard("BackButton"));
+            Assert.IsTrue(RewiredInputManager.IsOwnedByOnScreenKeyboard("MenuButton"));
+            Assert.IsFalse(RewiredInputManager.IsOwnedByOnScreenKeyboard("MouseLeftButton"));
+        }
+
+        /// <summary>A script reading the held or released button must not react to the press that closed the keyboard.</summary>
+        [TestCase(true, false, false, true)]   // keyboard open
+        [TestCase(false, true, true, true)]    // closed by this press, same frame
+        [TestCase(false, false, true, true)]   // later frame, button still down
+        [TestCase(false, false, false, false)] // let go: the next press belongs to the form
+        public void KeyboardOwnsPress_UntilTheButtonIsReleased(bool open, bool sameFrame, bool held, bool expected)
+        {
+            Assert.AreEqual(expected, RewiredInputManager.KeyboardOwnsPress(open, sameFrame, held));
+        }
+
+        [Test]
+        public void MenuPress_IsConsumedOnlyWhileTheKeyboardIsOpen()
+        {
+            RewiredInputManager.RegisterOnScreenKeyboard(_keyboard);
+            Assert.IsFalse(RewiredInputManager.HandleKeyboardBackOrMenu(backPressed: false, menuPressed: true));
+
+            _keyboard.isActive = true;
+            Assert.IsTrue(RewiredInputManager.HandleKeyboardBackOrMenu(backPressed: false, menuPressed: true));
+        }
+
         [Test]
         public void ManagerDefaultsToShowingTheKeyboardOnGamepadTextInput()
         {

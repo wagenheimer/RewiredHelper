@@ -98,6 +98,96 @@ namespace Wagenheimer.RewiredHelper
             }
         }
 
+        // Frame in which the keyboard used a Back/Menu press. Scripts that run later in that same frame see the keyboard
+        // already closed, so "is it open" alone would let the same press reach them.
+        private static int _keyboardConsumedFrame = -1;
+
+        // True from the press the keyboard used until that button is let go. A button stays down for many frames, so a script
+        // reading GetButton (held) or GetButtonUp (released) would otherwise still react to it after the keyboard closed.
+        private static bool _keyboardPressHeld;
+
+        /// <summary>
+        /// True when <paramref name="action"/> is Back or Menu and the on-screen keyboard is using it (it is open, or it
+        /// closed with this very press, which counts until the button is released). <see cref="GetButtonDown"/>,
+        /// <see cref="GetButton"/>, <see cref="GetButtonUp"/> and <see cref="anyButton"/> already honour it; code that reads
+        /// the Rewired player directly should check it first.
+        /// </summary>
+        public static bool IsOwnedByOnScreenKeyboard(string action) =>
+            (action == "BackButton" || action == "MenuButton") &&
+            KeyboardOwnsPress(IsOnScreenKeyboardActive, Time.frameCount == _keyboardConsumedFrame, _keyboardPressHeld);
+
+        /// <summary>The ownership rule on its own, so it can be tested without a controller.</summary>
+        public static bool KeyboardOwnsPress(bool keyboardOpen, bool consumedThisFrame, bool pressStillHeld) =>
+            keyboardOpen || consumedThisFrame || pressStillHeld;
+
+        // Runs at the start of every Update. Reads the raw player on purpose: the public GetButton hides the owned press.
+        private static void ReleaseKeyboardPressWhenLetGo()
+        {
+            if (!_keyboardPressHeld || Time.frameCount == _keyboardConsumedFrame) return;
+
+            // The release frame itself still belongs to the keyboard, hence GetButtonUp / GetKeyUp.
+            _keyboardPressHeld =
+                Input.GetKey(KeyCode.Escape) || Input.GetKeyUp(KeyCode.Escape) ||
+                PlayerAction(p => p.GetButton("BackButton") || p.GetButtonUp("BackButton") ||
+                                  p.GetButton("MenuButton") || p.GetButtonUp("MenuButton"));
+        }
+
+        // Statics survive between Play sessions when the project disables the domain reload; without this a press or a
+        // watched form from the previous session would leak into the next one.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetKeyboardPressState()
+        {
+            _keyboardConsumedFrame = -1;
+            _keyboardPressHeld = false;
+            _watchedField = null;
+            _watchedFieldName = null;
+            _watchUntil = 0f;
+        }
+
+        // Seconds after a Back press in which the form must still be there. Longer than a dialog's closing animation,
+        // because a form closed by mistake only disappears when that animation ends.
+        private const float FormWatchSeconds = 1f;
+
+        private static TMP_InputField _watchedField;
+        private static string _watchedFieldName;
+        private static float _watchUntil;
+
+        /// <summary>
+        /// Self-check for every game: Back on an open keyboard must leave the form alone. Starts watching the field that was
+        /// being typed in; <see cref="CheckFormSurvivedKeyboardBack"/> warns if it disappears.
+        /// </summary>
+        private static void WatchFormAfterKeyboardBack(TMP_InputField field)
+        {
+            if (!Application.isEditor && !Debug.isDebugBuild) return;
+            if (field == null || !field.isActiveAndEnabled) return;
+
+            _watchedField = field;
+            _watchedFieldName = field.name;
+            _watchUntil = Time.unscaledTime + FormWatchSeconds;
+        }
+
+        private static void CheckFormSurvivedKeyboardBack()
+        {
+            if (_watchedFieldName == null || Time.frameCount == _keyboardConsumedFrame) return;
+
+            var formClosed = _watchedField == null || !_watchedField.isActiveAndEnabled;
+            if (formClosed)
+            {
+                Debug.LogWarning($"[RewiredHelper] The form with the field '{_watchedFieldName}' closed when Back was pressed on the " +
+                                 "on-screen keyboard, so the typed text was lost. Another script or component is reading Back/Escape: " +
+                                 "use RewiredInputManager.GetButtonDown(\"BackButton\") or check " +
+                                 "RewiredInputManager.IsOwnedByOnScreenKeyboard(\"BackButton\") there. The Setup Audit lists the lines.");
+            }
+
+            // Any new press is the player's own choice (a second Back closes the form on purpose, a click may press Cancel).
+            var newPress = Input.anyKeyDown || GetAnyButtonDown();
+            if (formClosed || newPress || Time.unscaledTime > _watchUntil)
+            {
+                _watchedField = null;
+                _watchedFieldName = null;
+            }
+        }
+
         /// <summary>
         /// After CLOSE / B the field stays selected, so the selection does not change and nothing would reopen the keyboard.
         /// Pressing A (submit) on that field brings it back.

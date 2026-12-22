@@ -75,6 +75,22 @@ namespace Wagenheimer.RewiredHelper.Editor
             "IsUsingTouch"
         };
 
+        /// <summary>
+        /// Back/Menu read straight from the Rewired player (<c>player.GetButtonDown("BackButton")</c>). The static
+        /// <c>RewiredInputManager.GetButtonDown</c> is excluded: it already gives way to an open on-screen keyboard.
+        /// </summary>
+        static readonly Regex DirectBackInput = new Regex(
+            @"(?<!RewiredInputManager\s*)(?<!RewiredHelper\s*)\.\s*GetButton(?:Down|Up)?\s*\(\s*""(BackButton|MenuButton)""\s*\)",
+            RegexOptions.Compiled);
+
+        /// <summary>Tokens that prove the script gives way to an open on-screen keyboard.</summary>
+        static readonly string[] KeyboardAwareTokens =
+        {
+            "IsOwnedByOnScreenKeyboard",
+            "IsOnScreenKeyboardActive",
+            "ActiveOnScreenKeyboard"
+        };
+
         const int MaxFileBytes = 512 * 1024;
 
         public static List<InputCodeHit> FindRawInput(int maxHits = 20)
@@ -102,6 +118,19 @@ namespace Wagenheimer.RewiredHelper.Editor
             int comment = line.IndexOf("//", StringComparison.Ordinal);
             return comment < 0 || match.Index < comment;
         }
+
+        /// <summary>
+        /// Lines that can close a form while the player is typing on the on-screen keyboard: Back/Menu read directly from
+        /// Rewired in a script that never looks at the keyboard. (Escape read with legacy Input is in <see cref="FindRawInput"/>.)
+        /// </summary>
+        public static List<InputCodeHit> FindBackInputIgnoringKeyboard(int maxHits = 20)
+        {
+            return Scan(IsDirectBackInputLine, maxHits, preFilter: "GetButton",
+                    ignoreMarkers: KeyboardAwareTokens.Concat(new[] { IgnoreMarker }).ToArray());
+        }
+
+        /// <summary>Pure, unit-tested rule: a Back/Menu read in live code that bypasses the keyboard-aware static methods.</summary>
+        public static bool IsDirectBackInputLine(string line) => IsInCode(line, DirectBackInput.Match(line ?? string.Empty));
 
         /// <summary>
         /// Lines that read hardware mouse/keyboard state directly. A gamepad (and the helper's virtual

@@ -219,12 +219,12 @@ namespace Wagenheimer.RewiredHelper
 
         public static bool anyButton => Instance != null && Instance.Player != null &&
                                         (Instance.Player.GetButtonDown("MouseLeftButton") ||
-                                         Instance.Player.GetButtonDown("BackButton") ||
+                                         GetButtonDown("BackButton") ||
                                          (Input.touchCount > 0 && Input.touches[0].phase == TouchPhase.Began));
 
         public static bool anyButtonNow => Instance != null && Instance.Player != null &&
                                            (Instance.Player.GetButton("MouseLeftButton") ||
-                                            Instance.Player.GetButton("BackButton") ||
+                                            GetButton("BackButton") ||
                                             (Input.touchCount > 0));
 
         // ── Drop-in replacements for legacy UnityEngine.Input ─────────────────────────────────────────
@@ -261,14 +261,17 @@ namespace Wagenheimer.RewiredHelper
             (button == 0 && PlayerAction(p => p.GetButtonUp(MouseLeftAction))) ||
             (ReInput.isReady && ReInput.controllers.Mouse != null && ReInput.controllers.Mouse.GetButtonUp(button));
 
-        /// <summary>Replaces <c>Input.GetButtonDown("name")</c>: reads the Rewired action with that name.</summary>
-        public static bool GetButtonDown(string action) => PlayerAction(p => p.GetButtonDown(action));
+        /// <summary>
+        /// Replaces <c>Input.GetButtonDown("name")</c>: reads the Rewired action with that name. BackButton/MenuButton read
+        /// false while the on-screen keyboard owns them, so a script polling Back cannot close the form being typed in.
+        /// </summary>
+        public static bool GetButtonDown(string action) => !IsOwnedByOnScreenKeyboard(action) && PlayerAction(p => p.GetButtonDown(action));
 
         /// <summary>Replaces <c>Input.GetButton("name")</c>: reads the Rewired action with that name.</summary>
-        public static bool GetButton(string action) => PlayerAction(p => p.GetButton(action));
+        public static bool GetButton(string action) => !IsOwnedByOnScreenKeyboard(action) && PlayerAction(p => p.GetButton(action));
 
         /// <summary>Replaces <c>Input.GetButtonUp("name")</c>: reads the Rewired action with that name.</summary>
-        public static bool GetButtonUp(string action) => PlayerAction(p => p.GetButtonUp(action));
+        public static bool GetButtonUp(string action) => !IsOwnedByOnScreenKeyboard(action) && PlayerAction(p => p.GetButtonUp(action));
 
         /// <summary>Replaces <c>Input.GetAxis("name")</c>: reads the Rewired action with that name.</summary>
         public static float GetAxis(string action) =>
@@ -444,6 +447,7 @@ namespace Wagenheimer.RewiredHelper
 
         private void Update()
         {
+            ReleaseKeyboardPressWhenLetGo();
             ResolveForeignEventSystemsThrottled();
 
             if (Player == null && ReInput.isReady)
@@ -473,6 +477,7 @@ namespace Wagenheimer.RewiredHelper
 
             UpdatePauseState();
             HandleOnScreenKeyboard();
+            CheckFormSurvivedKeyboardBack();
             SuspendCursorWhileOnScreenKeyboard();
             EnsureKeyboardAvoiderForSelection();
 

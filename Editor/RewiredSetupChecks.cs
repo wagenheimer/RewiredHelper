@@ -31,6 +31,7 @@ namespace Wagenheimer.RewiredHelper.Editor
         internal const string CursorOptionTitle = "Custom Cursor option follows the input device";
         internal const string GamepadReachableTitle = "Legacy Input is reachable by every device";
         internal const string OnScreenKeyboardTitle = "On-Screen Keyboard for gamepad text input";
+        internal const string KeyboardOwnsBackTitle = "Back button is safe while typing on the on-screen keyboard";
         internal const string ManagerElsewhereTitle = "Rewired Helper lives in another scene";
         internal const string InputManagerPersistsTitle = "Rewired Input Manager survives scene loads";
 
@@ -87,6 +88,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             CheckHiddenMousePointer(results);
             CheckProjectCursorScripts(results);
             CheckProjectInputCode(results);
+            CheckBackWhileTyping(results);
             CheckProjectLegacyInputReachability(results);
             CheckCustomCursorOptionDeviceAwareness(results);
             CheckLegacyDialog(results);
@@ -290,6 +292,41 @@ namespace Wagenheimer.RewiredHelper.Editor
                 FileIgnoreMarker = ProjectInputScanner.IgnoreMarker
             };
             results.Add(result);
+        }
+
+        /// <summary>
+        /// While the on-screen keyboard is open, Back only closes it. A script that reads Back/Menu directly from Rewired
+        /// does not know that and can still close the form, losing what the player typed (a new profile was never created
+        /// this way in Storm Tale 2).
+        /// </summary>
+        private static void CheckBackWhileTyping(List<AuditResult> results)
+        {
+            var hits = ProjectInputScanner.FindBackInputIgnoringKeyboard();
+
+            if (hits.Count == 0)
+            {
+                RewiredHelperAudit.Add(results, Category, KeyboardOwnsBackTitle, true,
+                    "No script in the scan scope (" + ScanScopeBridge.Describe() + ") reads BackButton/MenuButton behind the keyboard's back.",
+                    null, null, null, null, AuditSeverity.Info);
+                return;
+            }
+
+            results.Add(new AuditResult
+            {
+                Category = Category,
+                Title = KeyboardOwnsBackTitle,
+                Severity = AuditSeverity.Warning,
+                Detail = hits.Count + " script line(s) read BackButton/MenuButton straight from the Rewired player (listed below). With the " +
+                         "on-screen keyboard open the same press can close the form and lose the typed text.",
+                FixHint = "Read them with the static RewiredInputManager.GetButtonDown/GetButton, which return false while the keyboard is " +
+                          "using the button, or check RewiredInputManager.IsOwnedByOnScreenKeyboard first. For a script that never runs " +
+                          "beside a text field, add the comment 'rewired-helper: ignore-input' to the file.",
+                Code = "player.GetButtonDown(\"BackButton\") -> RewiredInputManager.GetButtonDown(\"BackButton\")",
+                Target = hits[0].Asset,
+                ScopeFolder = ScanScopeBridge.FolderOf(hits[0].Path),
+                Locations = AuditLocation.From(hits),
+                FileIgnoreMarker = ProjectInputScanner.IgnoreMarker
+            });
         }
 
         /// <summary>

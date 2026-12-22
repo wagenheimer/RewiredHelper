@@ -595,6 +595,13 @@ code — no art assets, restyle it however you like afterwards). Turn off the au
 By default the keyboard only opens **on Steam Deck** (`OnScreenKeyboardOnlyOnSteamDeck`); other gamepads keep their own system
 keyboard. The Unity Editor always shows it when a gamepad is active, so it can be tested without a Deck.
 
+**Back and Start while typing.** An open keyboard owns both buttons: `BackButton` (B) or Escape only closes the keyboard, and a second
+press reaches the form's Cancel; `MenuButton` (Start) confirms the text, like the keyboard's OK key. This needs no setup:
+- `RewiredInputManager.GetButtonDown/GetButton/GetButtonUp` and `anyButton` read false for Back/Menu while the keyboard is using them, until the button is released. Code that reads
+  the Rewired player directly can check `RewiredInputManager.IsOwnedByOnScreenKeyboard("BackButton")`.
+- The Setup Audit check *Back button is safe while typing on the on-screen keyboard* lists scripts that bypass this.
+- In the Editor and in development builds, a warning appears in the Console if a form still closes when Back is pressed on the keyboard.
+
 **Keep the field visible.** Add `RewiredKeyboardAvoider` to a form's root (optionally assign the input field) and the form is lifted
 just enough to stay above the soft keyboard: the OS keyboard on mobile and this on-screen keyboard on Steam Deck. It only moves when
 the keyboard would cover the field, and returns afterwards.

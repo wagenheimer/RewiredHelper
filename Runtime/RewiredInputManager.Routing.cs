@@ -22,11 +22,19 @@ namespace Wagenheimer.RewiredHelper
 
             _modalStack.PruneInactiveTop();
 
-            bool escapePressed = Input.GetKeyDown(KeyCode.Escape);
+            // Back = Escape / Android back / B. Menu = Start. Kept apart because an open on-screen keyboard
+            // gives them opposite meanings (see HandleKeyboardBackOrMenu).
+            bool backPressed = Input.GetKeyDown(KeyCode.Escape);
+            bool menuPressed = false;
             if (Player != null)
             {
-                escapePressed |= Player.GetButtonDown("MenuButton") || Player.GetButtonDown("BackButton");
+                backPressed |= Player.GetButtonDown("BackButton");
+                menuPressed = Player.GetButtonDown("MenuButton");
             }
+
+            if (HandleKeyboardBackOrMenu(backPressed, menuPressed)) return;
+
+            bool escapePressed = backPressed || menuPressed;
 
             if (escapePressed)
             {
@@ -50,6 +58,35 @@ namespace Wagenheimer.RewiredHelper
             {
                 HandleSubmitPointerBridge();
             }
+        }
+
+        /// <summary>
+        /// While an on-screen keyboard is open it owns Back and Menu: Back only closes the keyboard (a second press
+        /// then reaches the form), Menu confirms the text like the keyboard's OK key. Without this, B/Start pressed
+        /// while typing fired the Cancel button of the form behind and threw away what the player had typed.
+        /// </summary>
+        /// <returns>True when the keyboard consumed the press, so it must not reach the dialogs.</returns>
+        public static bool HandleKeyboardBackOrMenu(bool backPressed, bool menuPressed)
+        {
+            if (!backPressed && !menuPressed) return false;
+
+            var keyboard = ActiveOnScreenKeyboard;
+            if (keyboard == null) return false;
+
+            // Back wins when both arrive: some projects map the Escape key to MenuButton as well.
+            _keyboardConsumedFrame = Time.frameCount;
+            _keyboardPressHeld = true;
+            if (backPressed)
+            {
+                WatchFormAfterKeyboardBack(keyboard.focus);
+                keyboard.Close();
+            }
+            else
+            {
+                keyboard.Submit();
+            }
+
+            return true;
         }
 
         /// <summary>

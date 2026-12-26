@@ -242,6 +242,9 @@ _input.Configure(
     controllerHelpGate: new MyControllerHelpGate());
 ```
 
+The help is only offered once a gamepad is actually used (a button or a stick); a pad that is merely connected does
+not open it. The gate only adds your own conditions on top of that.
+
 Wire `RewiredInputManager.OnShowControllerHelp` (a `UnityEvent`) to whatever dialog you want to
 show the first time a controller is detected — the package never assumes a specific dialog system.
 

@@ -812,10 +812,11 @@ namespace Wagenheimer.RewiredHelper
             if (_uiBlocker.IsUiBlocked || UIBlockerOverlay.Enabled)
                 return;
 
-            // CurrentControllerType defaults to Joystick before any real input, so at startup this path runs with
-            // no controller at all. Only show the help when a joystick is actually connected (and don't consume
-            // the one-shot flag, so it still shows when one connects later).
-            if (!ReInput.isReady || ReInput.controllers.joystickCount == 0)
+            // CurrentControllerType defaults to Joystick before any real input, so at startup this path runs even for a
+            // keyboard player. A connected joystick is not enough either: a PC can report a pad nobody is holding, or a
+            // virtual XInput one, and the help then opened over the loading screen. Wait until a joystick is actually
+            // used (and don't consume the one-shot flag, so it still shows on the first button or stick).
+            if (!ReInput.isReady || ReInput.controllers.GetLastActiveController()?.type != ControllerType.Joystick)
                 return;
 
             // Never show in blacklisted scenes (and don't consume the one-shot flag either).

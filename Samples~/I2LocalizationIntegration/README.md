@@ -1,4 +1,14 @@
-# I2 Localization Integration (optional)
+# I2 Localization Integration (legacy fallback)
+
+> **No longer needed for UPM setups.** Starting with `com.wagenheimer.rewiredhelper`
+> **v0.90.0+**, the built-in `Wagenheimer.RewiredHelper.I2Integration` assembly
+> activates automatically via `versionDefines` (`WAGENHEIMER_I2_LOCALIZATION`)
+> whenever `com.wagenheimer.i2localization` is installed, installing
+> `AutoRewiredSpecializationManager` and automatically refreshing all localized
+> components when the active input device changes at runtime.
+>
+> Only import this sample if you use a non-UPM Asset Store copy of I2 Localization
+> or `LocalizeTarget_UnityUITextMeshProGlyphHelper.cs`.
 
 Only import this sample if your project already uses **I2 Localization** (a paid Asset Store
 plugin) together with Rewired's TextMeshPro glyph helper. It is not required by

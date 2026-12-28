@@ -116,7 +116,12 @@ namespace Wagenheimer.RewiredHelper
         /// (seen on a Galaxy S23 paired with a car: "Switched to PC input: Keyboard" at startup, which made the UI
         /// show keyboard glyphs on a touch screen). Such events are ignored and the UI stays on touch.
         /// </summary>
-        private static bool ShouldIgnorePcInputOnThisDevice => IsMobilePolicyActive && !HasHardwareKeyboard;
+        private static bool ShouldIgnorePcInputOnThisDevice =>
+#if UNITY_EDITOR
+            false;
+#else
+            IsMobilePolicyActive && !HasHardwareKeyboard;
+#endif
 
         private PausePolicy Policy => PausePolicy.Resolve(
             OverridePlatformDefaults, PauseOnAppBackground, PauseOnControllerDisconnect, ResumeOnAnyInput, IsMobilePolicyActive);

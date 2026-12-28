@@ -19,7 +19,7 @@ namespace Wagenheimer.RewiredHelper.Editor.Cli
             Name = "audit", Effect = CommandEffect.ReadOnly)]
         internal static ExitCode Audit(CommandContext cmd)
         {
-            var results = RewiredHelperAudit.Run();
+            var results = RewiredHelperAudit.RunAudit();
             cmd.Result.Write(new
             {
                 total = results.Count,

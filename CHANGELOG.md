@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.90.0] - 2026-12-28
+
+### Added
+- Built-in automatic I2 Localization specialization assembly (`Wagenheimer.RewiredHelper.I2Integration`), gated by `versionDefines` on `com.wagenheimer.i2localization` (`WAGENHEIMER_I2_LOCALIZATION`). Installs `AutoRewiredSpecializationManager` automatically and refreshes all localized labels via `LocalizationManager.LocalizeAll(true)` whenever `OnInputSpecializationChanged` fires — no manual sample import required.
+
+### Fixed
+- Clear `_isUsingTouch` and `lastInputWasTouch` when switching back to `Keyboard` or `Mouse` in `OnLastActiveControllerChangedCallback`.
+- Read `CurrentControllerType` instead of `LastActiveController` in `RewiredSpecializationManager` sample so Editor overrides and fallback states resolve consistently.
+
 ## [0.89.2] - 2026-12-26
 
 ### Fixed

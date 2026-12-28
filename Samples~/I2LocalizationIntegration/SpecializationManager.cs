@@ -22,9 +22,9 @@ namespace I2.Loc
             if (IsConsolePlatform())
                 return "Controller";
 
-            if (RewiredInputManager.Instance != null && RewiredInputManager.Instance.LastActiveController != null)
+            if (RewiredInputManager.Instance != null)
             {
-                return RewiredInputManager.Instance.LastActiveController.type switch
+                return RewiredInputManager.Instance.CurrentControllerType switch
                 {
                     ControllerType.Keyboard => "PC",
                     ControllerType.Mouse => "PC",
@@ -66,10 +66,21 @@ namespace Wagenheimer.RewiredHelper.Integration
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Install()
         {
-            if (SpecializationManager.Singleton is RewiredSpecializationManager)
-                return;
+            if (!(SpecializationManager.Singleton is RewiredSpecializationManager))
+            {
+                SpecializationManager.Singleton = new RewiredSpecializationManager();
+            }
 
-            SpecializationManager.Singleton = new RewiredSpecializationManager();
+            RewiredInputManager.OnInputSpecializationChanged -= OnInputSpecializationChanged;
+            RewiredInputManager.OnInputSpecializationChanged += OnInputSpecializationChanged;
+        }
+
+        private static void OnInputSpecializationChanged()
+        {
+            if (SpecializationManager.Singleton is RewiredSpecializationManager manager)
+            {
+                manager.ForceUpdateSpecialization();
+            }
         }
     }
 

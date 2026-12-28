@@ -856,10 +856,15 @@ namespace Wagenheimer.RewiredHelper.Editor
                 return;
             }
 
-            bool hasIntegration = FindType("Wagenheimer.RewiredHelper.Integration.I2SpecializationImportedMarker") != null;
-            RewiredHelperAudit.Add(results, Category, "I2 Localization integration imported", hasIntegration,
-                "Integration sample is imported.", "I2 Localization detected, but the specialization helper sample is not imported.",
-                "Copies the SpecializationManager.cs sample into Assets/Samples so translated texts render controller glyphs.",
+            bool hasAutoIntegration = FindType("Wagenheimer.RewiredHelper.I2Integration.AutoRewiredSpecializationManager") != null;
+            bool hasSampleIntegration = FindType("Wagenheimer.RewiredHelper.Integration.I2SpecializationImportedMarker") != null;
+            bool hasIntegration = hasAutoIntegration || hasSampleIntegration;
+            RewiredHelperAudit.Add(results, Category, "I2 Localization integration active", hasIntegration,
+                hasAutoIntegration
+                    ? "Built-in automatic Rewired specialization active (no manual sample needed)."
+                    : "Integration sample is imported.",
+                "I2 Localization detected, but the specialization helper is not active.",
+                "Update com.wagenheimer.i2localization / com.wagenheimer.rewiredhelper for automatic setup, or import the fallback sample.",
                 "Import Integration", I2IntegrationImporter.Import, AuditSeverity.Warning);
 
             bool termsOk = DefaultSetupGenerator.AllI2TermsExist(out int missingCount, out var missingTerms);

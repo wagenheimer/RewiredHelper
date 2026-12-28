@@ -1,7 +1,6 @@
 # Rewired Helper
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat&logo=buymeacoffee&logoColor=000000)](https://buymeacoffee.com/wagenheimer)
-
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Unity](https://img.shields.io/badge/Unity-2021.3%2B-blue.svg)](https://unity.com)
 [![UPM](https://img.shields.io/badge/UPM-com.wagenheimer.rewiredhelper-green.svg)](https://github.com/wagenheimer/RewiredHelper)
@@ -25,6 +24,7 @@ without hard-coding any assumptions about your game's UI or save system.
 - **Mobile-safe pause policy** — app-background, controller-disconnect and Steam-overlay pauses are
   configurable per platform, never overwrite your `Time.timeScale`, and can be vetoed with `IPauseGate`.
   See [Pause Behavior & Mobile Best Practices](#pause-behavior--mobile-best-practices).
+- **Automatic I2 Localization specialization** — when `com.wagenheimer.i2localization` is installed, a dedicated `versionDefines`-gated assembly automatically switches I2 between `PC`, `Touch`, and `Controller` and refreshes all localized labels at runtime — zero manual sample import required.
 - **Zero forced dependencies** — no Odin Inspector, no I2 Localization required. Both are
   supported as opt-in extension points.
 - **Dependency injection** — plug in `IUiBlocker`, `IModalStackProvider`, `IControllerHelpGate` to
@@ -40,7 +40,7 @@ without hard-coding any assumptions about your game's UI or save system.
 | [Rewired](https://guavaman.com/projects/rewired/) | Any recent version — imported manually, not a UPM package |
 | TextMeshPro | Required by `UnityEngine.UI`/TMP-based components |
 | Steamworks.NET *(optional)* | Auto-detected via the `com.rlabrecque.steamworks.net` package — enables Steam overlay pause |
-| I2 Localization *(optional)* | Only needed for the `Samples~/I2LocalizationIntegration` sample |
+| I2 Localization *(optional)* | Auto-detected via `com.wagenheimer.i2localization` (`versionDefines`) — enables automatic `PC` / `Touch` / `Controller` specialization with zero manual setup |
 
 ---
 
@@ -526,11 +526,19 @@ With IL2CPP managed stripping, keep `SteamManager` in a `link.xml` (or assign `S
 
 ---
 
-## I2 Localization Integration (optional)
+## I2 Localization Integration (automatic, optional)
 
-See `Samples~/I2LocalizationIntegration` — extends I2 Localization's specialization system so
-localized terms/glyphs can react to the current input device ("Touch" / "Controller" / "PC").
-Only import this sample if you already use I2 Localization.
+When both `com.wagenheimer.rewiredhelper` and `com.wagenheimer.i2localization` are installed in a project, the built-in `Wagenheimer.RewiredHelper.I2Integration` assembly activates automatically via `versionDefines` (`WAGENHEIMER_I2_LOCALIZATION`) — **no manual sample import or scripting define needed**.
+
+What it does automatically:
+- Installs `AutoRewiredSpecializationManager` at `RuntimeInitializeLoadType.SubsystemRegistration`.
+- Resolves `"Touch"`, `"Controller"`, or `"PC"` from `RewiredInputManager.IsUsingTouch` and `CurrentControllerType` (including the Editor `DebugForceControllerType` override).
+- Subscribes to `RewiredInputManager.OnInputSpecializationChanged` and calls `LocalizationManager.LocalizeAll(true)` whenever the player switches devices at runtime.
+- Clears touch mode cleanly when keyboard or mouse input arrives after a touch.
+
+If your project previously copied `Assets/Samples/Rewired Helper/I2 Localization Integration/SpecializationManager.cs`, you can safely delete that manual copy once you update both packages. The sample under `Samples~/I2LocalizationIntegration` remains only as a legacy fallback for non-UPM Asset Store installs of I2.
+
+For the project-wide checker that verifies all interactive terms have `PC`, `[i2s_Touch]`, and `[i2s_Controller]` variants, see [UnityI2Localization](https://github.com/wagenheimer/UnityI2Localization).
 
 ---
 

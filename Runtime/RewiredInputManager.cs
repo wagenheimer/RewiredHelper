@@ -523,6 +523,8 @@ namespace Wagenheimer.RewiredHelper
                 }
 
                 _lastInputWasPC = true;
+                _isUsingTouch = false;
+                lastInputWasTouch = false;
                 var keyboardController = ReInput.controllers.GetController(ControllerType.Keyboard, 0);
                 if (keyboardController != null)
                 {

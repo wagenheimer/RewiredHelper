@@ -1,0 +1,25 @@
+{
+  "name": "Wagenheimer.RewiredHelper.I2Integration",
+  "rootNamespace": "Wagenheimer.RewiredHelper.I2Integration",
+  "references": [
+    "Wagenheimer.RewiredHelper",
+    "I2.Loc.Runtime"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "WAGENHEIMER_I2_LOCALIZATION"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.wagenheimer.i2localization",
+      "expression": "0.0.0",
+      "define": "WAGENHEIMER_I2_LOCALIZATION"
+    }
+  ],
+  "noEngineReferences": false
+}

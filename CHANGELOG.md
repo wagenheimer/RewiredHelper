@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.91.0] - 2026-12-28
 
+### Added
+- **Unity CLI (`com.unity.pipeline`) commands** in the optional `Wagenheimer.RewiredHelper.Editor.Cli` assembly (`versionDefines`-gated on `com.unity.pipeline` 1.0.0+): `unity command rewired audit`, `status`, `force-input`, and `check-i2-terms`.
+
 ## [0.90.0] - 2026-12-28
 
 ### Added

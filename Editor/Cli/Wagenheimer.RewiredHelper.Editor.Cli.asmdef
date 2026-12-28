@@ -1,0 +1,28 @@
+{
+  "name": "Wagenheimer.RewiredHelper.Editor.Cli",
+  "rootNamespace": "Wagenheimer.RewiredHelper.Editor.Cli",
+  "references": [
+    "Wagenheimer.RewiredHelper",
+    "Wagenheimer.RewiredHelper.Editor",
+    "Unity.Pipeline.Attributes"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "WAGENHEIMER_REWIREDHELPER_PIPELINE"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.pipeline",
+      "expression": "1.0.0",
+      "define": "WAGENHEIMER_REWIREDHELPER_PIPELINE"
+    }
+  ],
+  "noEngineReferences": false
+}

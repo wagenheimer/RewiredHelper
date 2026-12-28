@@ -654,6 +654,17 @@ folder, and the Audit header has a **📁 Scan Scope…** button. Commented-out 
 Input* clears its own warning. `ProjectSettings/RewiredHelperIgnore.txt` and the `rewired-helper: ignore-*` markers still
 work on top of the scope. With an older Package Hub every script under `Assets` is scanned, as before.
 
+## Unity CLI Commands (`com.unity.pipeline`)
+
+When `com.unity.pipeline` (`>= 1.0.0`) is installed, the optional `Wagenheimer.RewiredHelper.Editor.Cli` assembly activates automatically via `versionDefines` (`WAGENHEIMER_REWIREDHELPER_PIPELINE`):
+
+| Command | Description |
+|---|---|
+| `unity command rewired audit` | Run the setup and project audit and return JSON |
+| `unity command rewired status` | Report active manager, input device, pause policy, and auto I2 integration |
+| `unity command rewired force-input --type auto\|keyboard\|mouse\|joystick\|touch` | Override active controller type in Editor for testing |
+| `unity command rewired check-i2-terms` | Verify every I2 term needed by Rewired Helper exists |
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

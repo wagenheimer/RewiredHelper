@@ -674,6 +674,11 @@ namespace Wagenheimer.RewiredHelper
         private const float MOUSE_MOVEMENT_TIME_THRESHOLD = 0.01f;
         private const float MOUSE_MOVEMENT_INPUT_THRESHOLD = 0.1f;
 
+        // Unity emulates a mouse from touches, and the pointer jump/click can arrive just after the finger lifts.
+        private const double TOUCH_MOUSE_EMULATION_SECONDS = 0.5;
+        private const float STICK_PUSH_THRESHOLD = 0.5f;
+        private double _lastTouchTime = double.NegativeInfinity;
+
         private bool _lastInputWasPC = true;
         public bool LastInputWasPC => _lastInputWasPC;
 
@@ -683,10 +688,12 @@ namespace Wagenheimer.RewiredHelper
             if (Player == null) return;
 
             _isUsingTouch = HandleTouchInput();
+            if (!_isUsingTouch) DetectReturnToSameDevice();
 
             if (_isUsingTouch)
             {
                 lastInputWasTouch = true;
+                _lastTouchTime = ReInput.time.unscaledTime;
                 _lastMouseOrTouchMoveTime = Time.time;
             }
             else
@@ -747,6 +754,59 @@ namespace Wagenheimer.RewiredHelper
                 previousIsUsingTouch = _isUsingTouch;
             }
         }
+
+        /// <summary>
+        /// Rewired's last-active-controller delegate only fires when the controller CHANGES, and it knows nothing about
+        /// touches, mouse movement or a pad that was only connected. So gamepad -> touch (or mouse move) -> same gamepad,
+        /// and keyboard -> touch -> keyboard, fired nothing and the UI stayed on the previous device. This polls fresh
+        /// presses to catch the return to the same device.
+        /// </summary>
+        private void DetectReturnToSameDevice()
+        {
+            if (!ReInput.isReady) return;
+
+            bool onJoystick = !lastInputWasTouch && LastActiveController?.type == ControllerType.Joystick;
+
+            if (!onJoystick)
+            {
+                var joysticks = ReInput.controllers.Joysticks; // for, not foreach: runs every frame, IList foreach allocates
+                for (int i = 0; i < joysticks.Count; i++)
+                {
+                    if (!HasFreshInput(joysticks[i])) continue;
+                    OnLastActiveControllerChangedCallback(joysticks[i]);
+                    return;
+                }
+            }
+
+            if (IsConsole || !(lastInputWasTouch || onJoystick)) return;
+
+            var keyboard = ReInput.controllers.Keyboard;
+            var mouse = ReInput.controllers.Mouse;
+            bool mouseIsReal = !IsMouseEmulatedByTouch(ReInput.time.unscaledTime, _lastTouchTime);
+
+            if (keyboard != null && keyboard.GetAnyButtonDown())
+                OnLastActiveControllerChangedCallback(keyboard);
+            else if (mouseIsReal && mouse != null && mouse.GetAnyButtonDown())
+                OnLastActiveControllerChangedCallback(mouse);
+        }
+
+        private static bool HasFreshInput(Joystick joystick)
+        {
+            if (joystick.GetAnyButtonDown()) return true;
+
+            var axes = joystick.Axes;
+            for (int i = 0; i < axes.Count; i++)
+                if (IsFreshStickPush(axes[i].valuePrev, axes[i].value)) return true;
+
+            return false;
+        }
+
+        /// <summary>True only on the frame an axis crosses the threshold, so drift or a resting trigger never counts.</summary>
+        public static bool IsFreshStickPush(float previous, float current) =>
+            Mathf.Abs(previous) <= STICK_PUSH_THRESHOLD && Mathf.Abs(current) > STICK_PUSH_THRESHOLD;
+
+        public static bool IsMouseEmulatedByTouch(double now, double lastTouchTime) =>
+            now - lastTouchTime < TOUCH_MOUSE_EMULATION_SECONDS;
 
         private bool HandleTouchInput()
         {

@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.92.5] - 2026-12-29
+
+### Fixed
+- republish 0.92.4: the `v0.92.4` tag points at a commit whose `package.json` still says 0.92.3, so consumers never saw the update
+
 ## [0.92.4] - 2026-12-28
 
 ### Fixed

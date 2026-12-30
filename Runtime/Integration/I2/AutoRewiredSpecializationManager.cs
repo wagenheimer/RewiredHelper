@@ -2,6 +2,10 @@ using I2.Loc;
 using Rewired;
 using UnityEngine;
 
+// No scene or script refers to this assembly: it installs itself when the game starts. Without this line the build may
+// leave it out (IL2CPP, or managed stripping on), and the texts would follow the platform instead of the device in use.
+[assembly: UnityEngine.Scripting.AlwaysLinkAssembly]
+
 namespace Wagenheimer.RewiredHelper.I2Integration
 {
     /// <summary>

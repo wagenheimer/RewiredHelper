@@ -822,13 +822,7 @@ namespace Wagenheimer.RewiredHelper
                 return;
 
             // Never show in blacklisted scenes (and don't consume the one-shot flag either).
-            string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-            foreach (var blocked in ControllerHelpBlockedScenes)
-            {
-                if (!string.IsNullOrEmpty(blocked) &&
-                    string.Equals(blocked, sceneName, StringComparison.OrdinalIgnoreCase))
-                    return;
-            }
+            if (IsControllerHelpBlockedHere()) return;
 
             if (_controllerHelpGate.CanShowControllerHelp)
             {

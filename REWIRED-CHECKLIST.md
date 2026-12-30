@@ -41,7 +41,8 @@ This file lists the items that cannot be verified from source. The Dashboard **C
       (the audit flags Options scripts that expose the preference without reacting to the device).
 - [ ] Click-to-continue screens (splash, credits, level summary) react to any gamepad button — the audit lists
       raw `Input` reads that a controller cannot reach.
-- [ ] Controller Help form appears once and never in `ControllerHelpBlockedScenes`.
+- [ ] The Controller Hints Panel appears for some seconds on every scene (never in `ControllerHelpBlockedScenes`), with the right
+      pictures for each gamepad, without covering buttons, and never with mouse or touch.
 
 ## Release
 - [ ] No input-switch log spam in the release build.

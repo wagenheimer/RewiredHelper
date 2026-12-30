@@ -179,6 +179,11 @@ namespace Wagenheimer.RewiredHelper.Editor
                 "Only needed when Auto Configure On Start is off or you pass custom providers.",
                 "RewiredInputManager.SetGlobalConfiguration(uiBlocker: ..., modalStack: ..., controllerHelpGate: ..., pauseGate: ...);"),
 
+            [ControllerHintsSetup.AuditTitle] = new AuditInfo(
+                "A small panel in a corner says what each button does, on every scene, with the pictures of the gamepad in use. It replaces " +
+                "the dialog that covered the game once.",
+                "ControllerHintsPanel.SetContext(\"level\");   // also show the hints whose context is \"level\"", Manager),
+
             ["ControllerHelpBlockedScenes match Build Settings"] = new AuditInfo(
                 "Scenes listed here never show the controller help; names must match scenes in Build Settings.",
                 "ControllerHelpBlockedScenes: [\"mainmenu\", \"credits\"]", Manager),

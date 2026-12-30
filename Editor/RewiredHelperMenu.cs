@@ -24,12 +24,14 @@ namespace Wagenheimer.RewiredHelper.Editor
         public const int CreateEventSystemPriority = 48;
         public const string CreateOnScreenKeyboard = SetupGroup + "Create On-Screen Keyboard";
         public const int CreateOnScreenKeyboardPriority = 49;
-        public const string CreateControllerHelp = SetupGroup + "Create Controller Help Form";
-        public const int CreateControllerHelpPriority = 50;
+        public const string CreateControllerHints = SetupGroup + "Create Controller Hints Panel";
+        public const int CreateControllerHintsPriority = 50;
         public const string EnsureAndroidGlyphs = SetupGroup + "Ensure Android Remote Glyphs";
         public const int EnsureAndroidGlyphsPriority = 51;
         public const string CreateUiActions = SetupGroup + "Create Rewired UI Actions (menu navigation)";
         public const int CreateUiActionsPriority = 52;
+        public const string CreateControllerHelp = SetupGroup + "Create Controller Help Dialog (old format)";
+        public const int CreateControllerHelpPriority = 53;
 
         // Fix/ (repair existing wiring)
         private const string FixGroup = Root + "/Fix/";
@@ -50,6 +52,8 @@ namespace Wagenheimer.RewiredHelper.Editor
         public const int MigrateLegacyMainInputPriority = 89;
         public const string MigrateLegacyComponents = MigrateGroup + "Legacy Escape/Return Components (delete old copies)";
         public const int MigrateLegacyComponentsPriority = 90;
+        public const string MigrateControllerHelp = MigrateGroup + "Controller Help Dialog to Hints Panel...";
+        public const int MigrateControllerHelpPriority = 91;
 
         // Utilities and links
         public const string ResetWindowPosition = Root + "/Reset Window Position";

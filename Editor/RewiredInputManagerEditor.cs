@@ -478,13 +478,17 @@ namespace Wagenheimer.RewiredHelper.Editor
         private void BuildControllerHelpSection()
         {
             var section = RewiredInspectorWidgets.CreateSection(_root, "help", "❓ Controller Help", false,
-                "Shown once, the first time a physical controller is used, unless the scene is blocked.");
+                "The Controller Hints Panel shows the buttons in a corner on every scene, unless the scene is blocked. " +
+                "OnShowControllerHelp fires once, on the first use of a gamepad: it is there for the old dialog.");
             AddFields(section, "OnShowControllerHelp", "ControllerHelpBlockedScenes");
 
             _blockedScenesInfo = new VisualElement();
             section.Add(_blockedScenesInfo);
 
-            var create = RewiredHelperUIStyle.CreateButton("📝 Create Controller Help Form", DefaultSetupGenerator.CreateControllerHelpForm);
+            bool isOld = ControllerHintsSetup.HasOldDialog(_manager);
+            var create = isOld
+                ? RewiredHelperUIStyle.CreateButton("🔄 Migrate to Hints Panel", ControllerHintsSetup.MigrateWithConfirmation)
+                : RewiredHelperUIStyle.CreateButton("📝 Create Controller Hints Panel", ControllerHintsSetup.CreateInScene);
             create.style.marginLeft = 0;
             create.style.alignSelf = Align.FlexStart;
             section.Add(create);

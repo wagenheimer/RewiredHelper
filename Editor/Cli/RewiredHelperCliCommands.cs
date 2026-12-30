@@ -9,7 +9,8 @@ namespace Wagenheimer.RewiredHelper.Editor.Cli
     /// <summary>
     /// Unity CLI (com.unity.pipeline) commands for Rewired Helper:
     /// <c>unity command rewired audit</c>, <c>rewired status</c>,
-    /// <c>rewired force-input --type joystick</c>, <c>rewired check-i2-terms</c>.
+    /// <c>rewired force-input --type joystick</c>, <c>rewired check-i2-terms</c>,
+    /// <c>rewired create-hints</c>, <c>rewired migrate-help --path Assets/.../Main.prefab</c>.
     /// </summary>
     internal static class RewiredHelperCliCommands
     {
@@ -100,6 +101,44 @@ namespace Wagenheimer.RewiredHelper.Editor.Cli
             cmd.Result.Write(new
             {
                 debugForceControllerType = RewiredInputManager.DebugForceControllerType?.ToString() ?? "auto"
+            });
+            return ExitCode.Success;
+        }
+
+        [CliGroupCommand(Group, "Create the Controller Hints Panel (the standard way to show the gamepad controls) under the RewiredInputManager of the open scene. Does not save the scene.",
+            Name = "create-hints", Effect = CommandEffect.Idempotent)]
+        internal static ExitCode CreateHints(CommandContext cmd)
+        {
+            ControllerHintsSetup.CreateInScene();
+            var panel = RewiredHelperAudit.FindAll<UI.ControllerHintsPanel>().FirstOrDefault();
+            if (panel == null)
+            {
+                cmd.Log.Error("No RewiredInputManager in the open scene.");
+                return ExitCode.InvalidUsage;
+            }
+            cmd.Result.Write(new { panel = panel.name, hints = panel.Hints.Select(h => new { h.action, h.term, h.label, h.context }).ToList() });
+            return ExitCode.Success;
+        }
+
+        [CliGroupCommand(Group, "Replace the old Controller Help dialog by the Controller Hints Panel: adds the panel with the lines of the dialog and disconnects the dialog from OnShowControllerHelp, without deleting it. Saves the prefab, not the scene.",
+            Name = "migrate-help", Effect = CommandEffect.Idempotent)]
+        internal static ExitCode MigrateHelp(CommandContext cmd,
+            [CliArg("path", "Prefab with the RewiredInputManager. Empty: the manager of the open scene, or the prefab it comes from.")] string path = "")
+        {
+            var report = ControllerHintsSetup.Migrate(path);
+            if (report.Error != null)
+            {
+                cmd.Log.Error(report.Error);
+                return ExitCode.InvalidUsage;
+            }
+            cmd.Result.Write(new
+            {
+                where = report.Where,
+                createdPanel = report.CreatedPanel,
+                hintsFromDialog = report.HintsFromDialog,
+                disconnected = report.Disconnected,
+                kept = report.Kept,
+                reviewByHand = report.CodeToReview
             });
             return ExitCode.Success;
         }

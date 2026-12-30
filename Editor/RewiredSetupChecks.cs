@@ -74,6 +74,7 @@ namespace Wagenheimer.RewiredHelper.Editor
                 CheckCursor(results, manager);
                 CheckPlayerMouse(results, manager);
                 CheckRuntimeConfiguration(results, manager);
+                ControllerHintsSetup.Check(results, Category, manager);
             }
 
             RunProjectChecks(results, manager);

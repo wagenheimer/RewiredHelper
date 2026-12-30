@@ -43,7 +43,7 @@ namespace Wagenheimer.RewiredHelper.Editor
             row.Add(RewiredHelperUIStyle.CreateButton("Check for Package Updates", () => UpdateChecker.CheckForUpdate(force: true), primary: true));
             row.Add(RewiredHelperUIStyle.CreateButton("📖 Integration Guide", () => Application.OpenURL(ReadmeUrl)));
             row.Add(RewiredHelperUIStyle.CreateButton("🐞 Report Issue", () => Application.OpenURL(IssuesUrl)));
-            row.Add(RewiredHelperUIStyle.CreateButton("📝 Create Controller Help Form", DefaultSetupGenerator.CreateControllerHelpForm));
+            row.Add(RewiredHelperUIStyle.CreateButton("📝 Create Controller Hints Panel", ControllerHintsSetup.CreateInScene));
             linksCard.Add(row);
             Root.Add(linksCard);
         }

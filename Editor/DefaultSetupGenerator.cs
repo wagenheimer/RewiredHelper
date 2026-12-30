@@ -404,6 +404,26 @@ namespace Wagenheimer.RewiredHelper.Editor
         }
 
         /// <summary>
+        /// Fills in terms in every language the project has: term -> (language -> text). Creates missing terms, writes only empty
+        /// translations and never adds a language. Does nothing without I2 Localization.
+        /// </summary>
+        internal static void EnsureTranslations(Dictionary<string, Dictionary<string, string>> texts)
+        {
+            var api = ResolveI2Api();
+            var sources = api?.GetSources();
+            if (sources == null || sources.Count == 0) return;
+
+            int written = 0;
+            foreach (var term in texts)
+                foreach (var text in term.Value)
+                    if (api.FillTranslation(sources, term.Key, text.Key, text.Value)) written++;
+            if (written == 0) return;
+
+            foreach (var source in sources) api.SaveSource(source);
+            Debug.Log($"[RewiredHelper] I2 Localization: wrote {written} translation(s) for {texts.Count} term(s): {string.Join(", ", texts.Keys)}.");
+        }
+
+        /// <summary>
         /// Union of the known baseline terms and whatever I2.Loc.Localize components are found on
         /// formController.prefab (whether or not it's in the open scene) and in the open scene(s)
         /// themselves — covers hand-customized copies of the dialog or extra Localize components this
@@ -552,6 +572,28 @@ namespace Wagenheimer.RewiredHelper.Editor
                     return termCreated; // already translated — nothing more to write
 
                 _setTranslationMethod.Invoke(termData, new object[] { langIdx, englishText, null });
+                return true;
+            }
+
+            /// <returns>True if the text was written: the source has the language and the translation was empty.</returns>
+            public bool FillTranslation(System.Collections.IList sources, string term, string language, string text)
+            {
+                object owner = sources[0], data = null;
+                foreach (var source in sources)
+                {
+                    data = _getTermDataMethod.Invoke(source, new object[] { term, false });
+                    if (data == null) continue;
+                    owner = source;
+                    break;
+                }
+
+                // Not skipping disabled languages: their texts must be there when they are turned on.
+                int index = (int)_getLanguageIndexMethod.Invoke(owner, new object[] { language, true, false });
+                if (index < 0) return false;
+                data ??= _addTermMethod.Invoke(owner, new object[] { term });
+                var languages = _languagesField.GetValue(data) as string[];
+                if (languages != null && index < languages.Length && !string.IsNullOrEmpty(languages[index])) return false;
+                _setTranslationMethod.Invoke(data, new object[] { index, text, null });
                 return true;
             }
 

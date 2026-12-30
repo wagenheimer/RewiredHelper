@@ -144,7 +144,7 @@ Rewired Helper features professional, color-coded custom inspectors to speed up 
   The header always shows the installed version and a **Check Updates** button; the result (*up to date* /
   *vX.Y.Z available*) appears next to the version and opens the Package Hub on this package when clicked.
   The audit also runs headless for CI: `-executeMethod Wagenheimer.RewiredHelper.Editor.RewiredHelperAudit.RunHeadlessAndLog`.
-- **One-Click Setup Generators**: Directly from the `RewiredInputManager` inspector, you can generate a default Pause Screen or a Controller Help Form.
+- **One-Click Setup Generators**: Directly from the `RewiredInputManager` inspector, you can generate a default Pause Screen or the Controller Hints Panel.
 - **Player Mouse Auto-Configuration**: The diagnostics window can automatically configure Rewired's Player Mouse settings for joystick cursor movement.
 - **Dialog Inspector**: Features color-coded grouping for Transition Effects, slide directions, timing, and UnityEvents.
 
@@ -245,7 +245,8 @@ _input.Configure(
 The help is only offered once a gamepad is actually used (a button or a stick); a pad that is merely connected does
 not open it. The gate only adds your own conditions on top of that.
 
-Wire `RewiredInputManager.OnShowControllerHelp` (a `UnityEvent`) to whatever dialog you want to
+The [Controller Hints Panel](#controller-hints-panel) is the standard way to show the controls and needs no wiring. For a dialog
+of your own, wire `RewiredInputManager.OnShowControllerHelp` (a `UnityEvent`) to whatever you want to
 show the first time a controller is detected — the package never assumes a specific dialog system.
 
 ### Don't want to write your own `IModalStackProvider`?
@@ -542,31 +543,56 @@ For the project-wide checker that verifies all interactive terms have `PC`, `[i2
 
 ---
 
-## Controller Help Form
+## Controller Hints Panel
 
-Rewired ships its own official glyph system as an installable extra — **Window → Rewired → Extras
-→ Glyphs → Install** — which sets up both the icon sets (Xbox/PlayStation/Switch/etc.) and
-`Rewired.Glyphs.UnityUI.UnityUITextMeshProGlyphHelper`, a TMP component that parses
-`<rewiredElement>`/`<rewiredAction>` tags in a text and swaps in the glyph for whichever
-controller is currently active. **Install it via that menu first** — this package cannot bundle
-that addon itself, since it ships under Rewired's own commercial license rather than this
-package's MIT one.
+**The standard way to show the gamepad controls.** A small panel in a corner of the screen with the pictures of the buttons of
+the gamepad in use (Xbox, PlayStation, Switch...) and one or two words for each. It appears for some seconds when the player
+takes the gamepad and on every new scene, does not stop the game, never catches a click, and never appears with mouse or touch.
 
-Once installed, use **Tools → Wagenheimer → Rewired Helper → Setup → Create Controller Help Form** to
-generate a panel in the open scene: it detects the addon via reflection, adds
-`UnityUITextMeshProGlyphHelper` to a TMP label, and fills it with one
-`<rewiredElement actionName="X"> <rewiredAction name="X">` line per Button-type Action already
-defined in your Rewired Input Manager — real glyphs, correct action names, no manual wiring. If
-the addon isn't found yet, the form is still created with placeholder text explaining what to
-extract, so you can re-run the command after.
+1. Install Rewired's glyphs, which bring the pictures: **Window → Rewired → Extras → Glyphs → Install**. The package cannot
+   include them, because they are under Rewired's commercial license.
+2. **Tools → Wagenheimer → Rewired Helper → Setup → Create Controller Hints Panel**, or `unity command rewired create-hints`.
+   The panel goes under the `RewiredInputManager`, with the lines for the actions your project has. With I2 Localization, their
+   terms are created in the languages the project has (up to 12); a text that already exists is never changed.
+3. Edit the **Hints** list in the Inspector, and set **Font** / **Font Term**: the default TextMesh Pro font has no Russian,
+   Japanese or Korean letters. Nothing else needs wiring.
 
-Restyle the generated form and save it as a prefab in your own project. Wire it to
-`RewiredInputManager.OnShowControllerHelp` — that event already fires exactly once, the first time
-a joystick/gamepad is detected (see `alreadyShowedControllerHelp` / `IControllerHelpGate` above):
+| Field of a hint | Meaning |
+|---|---|
+| `action` | Rewired action. The picture is that of the gamepad element it is mapped to; not mapped = line hidden |
+| `secondAction` | Optional, for a pair that shares one text (LB and RB) |
+| `term` / `label` | I2 term, and the English text used without I2 or without the term |
+| `context` | Empty = every screen. Otherwise only in the scene with this name, or while `SetContext` has this name |
 
 ```csharp
-_input.OnShowControllerHelp.AddListener(() => controllerHelpForm.SetActive(true));
+ControllerHintsPanel.SetContext("level");  // a screen that is not a scene: also show the hints whose context is "level"
+ControllerHintsPanel.SetContext(null);     // on leaving it
+ControllerHintsPanel.ShowAgain();          // a "Controls" button in Options (does nothing without a gamepad in use)
 ```
+
+The panel respects `ControllerHelpBlockedScenes`, `IUiBlocker` and `IControllerHelpGate`: while one of them blocks, it waits.
+Corner, rows, sizes, colours, art, font and seconds (0 = always there) are fields of the component. For another localization
+system set `ControllerHintsPanel.LabelBinder`.
+
+### Moving from the old Controller Help dialog
+
+The dialog covered the game once, the first time a gamepad was used, and was never seen again. To replace it, use one of:
+
+- **Tools → Wagenheimer → Rewired Helper → Migrate → Controller Help Dialog to Hints Panel**
+- the finding "Gamepad controls use the Controller Hints Panel" in the Setup Audit, which also has a prompt for an AI agent
+- `unity command rewired migrate-help --path Assets/.../Main.prefab` (no `--path`: the manager of the open scene)
+
+It adds the panel with the font of the dialog and its rows (actions, texts and I2 terms) when they were made with
+`ControllerHelpRowBuilder`; the stock `formController` has its buttons painted in the art, so it gets the standard lines, which
+say the same. It then removes the listeners of `OnShowControllerHelp` that open something. It does **not** delete the dialog, and lists the code
+lines that use the event, which you review by hand. Commit first: when the manager and the dialog are in a prefab, the prefab is saved; when the
+dialog is in the scene, only the scene changes, and you save it.
+Running it again changes nothing.
+
+### The old dialog
+
+Still supported: **Setup → Create Controller Help Dialog (old format)** builds a form with one row per action and wires it to
+`RewiredInputManager.OnShowControllerHelp`, which fires once, on the first use of a gamepad. Do not use it in new projects.
 
 ---
 
@@ -634,7 +660,8 @@ breaks. For a project-wide sweep (every scene and prefab, not just the open scen
 | Tools → Wagenheimer → Rewired Helper → Dashboard... | Setup audit, mobile & pause policy, checklist, docs |
 | Tools → Wagenheimer → Rewired Helper → Verify Setup... | Opens the Dashboard on the Setup Audit tab |
 | Tools → Wagenheimer → Rewired Helper → Setup → Create Rewired Input Manager | Adds a `RewiredInputManager` GameObject to the open scene |
-| Tools → Wagenheimer → Rewired Helper → Setup → Create Controller Help Form | Generates a controller-help panel using Rewired's official glyph addon, if present |
+| Tools → Wagenheimer → Rewired Helper → Setup → Create Controller Hints Panel | Creates the on-screen panel that shows the gamepad controls |
+| Tools → Wagenheimer → Rewired Helper → Migrate → Controller Help Dialog to Hints Panel... | Replaces the old help dialog by the panel |
 | Tools → Wagenheimer → Rewired Helper → Setup → Create On-Screen Keyboard | Builds a gamepad / Steam Deck on-screen keyboard in the open scene |
 | Tools → Wagenheimer → Rewired Helper → Fix → … | Verify & fix Game Cursor wiring, remove duplicate Event Systems |
 | Tools → Wagenheimer → Rewired Helper → Migrate → … | Migrate a legacy `RewiredHelper` component or the old `Dialog.cs` |

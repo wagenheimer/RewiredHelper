@@ -3,7 +3,9 @@
   "rootNamespace": "Wagenheimer.RewiredHelper.I2Integration",
   "references": [
     "Wagenheimer.RewiredHelper",
-    "I2.Loc.Runtime"
+    "I2.Loc.Runtime",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

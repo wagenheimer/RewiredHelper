@@ -2,11 +2,33 @@
 
 UPM package. Repo root = package root, installed via git URL, no wrapper Unity project.
 
+## Gamepad controls on screen: what to do in a game
+
+The standard is the **Controller Hints Panel** (`Runtime/UI/ControllerHintsPanel.cs`), a small panel in a corner. The old
+Controller Help dialog (`OnShowControllerHelp`, `ControllerHelpRowBuilder`, `formController`) is only kept for games that
+still have it. When asked to show, teach or fix the gamepad controls in a game that uses this package:
+
+1. No panel and no dialog: `unity command rewired create-hints` with the scene of the `RewiredInputManager` open.
+2. The old dialog is there: `unity command rewired migrate-help --path <prefab with the manager>`, or no `--path` when the
+   manager is in the open scene. Read `kept` and `reviewByHand` in the answer. Never delete the dialog before looking for
+   other users of it (a Controls button, a field in `Main`).
+3. Make the `Hints` list say what the player does **in this game**: one line per action, one or two words, in the order of
+   importance. `secondAction` for pairs (LB/RB). `context` for lines of one screen: the scene name, or a name given to
+   `ControllerHintsPanel.SetContext("level")` when that screen opens (and `SetContext(null)` when it closes).
+4. Every `term` exists in I2 in every language of the project, and `Font` / `Font Term` cover them all (the default TextMesh Pro
+   font has no Russian, Japanese or Korean letters; the migration copies the font of the dialog).
+5. Test in Play Mode with `unity command rewired force-input --type joystick`: right pictures, no button covered, longest
+   language fits, nothing with mouse or touch.
+
+Do not write another panel, glyph reader or "first gamepad" listener in the game, and do not wire anything to
+`OnShowControllerHelp` in new work. The same steps are in `ControllerHintsSetup.BuildAiPrompt()` and the README: keep the
+three in sync.
+
 ## Structure
 
 - `Runtime/RewiredInputManager*.cs` — the only `MonoBehaviour` singleton, split as a `partial` class
   (main: polling/cursor; `.Pause.cs`: pause policy; `.Routing.cs`: Escape/Return + submit bridge;
-  `.Glyphs.cs`: glyph selector reflection). Keep each file under ~800 lines.
+  `.Glyphs.cs`: glyph selector reflection; `.Hints.cs`: when the controller help may appear). Keep each file under ~800 lines.
 - `Runtime/PauseController.cs` — pure (no Unity/Rewired calls) pause-reason + `timeScale` ownership
   logic, unit-tested in `Tests/Editor/PauseControllerTests.cs`. Never write `Time.timeScale` from the
   manager directly: go through it so a host-changed scale is not overwritten.
@@ -18,6 +40,10 @@ UPM package. Repo root = package root, installed via git URL, no wrapper Unity p
   (`IUiBlocker`, `IModalStackProvider`, `IControllerHelpGate`, `IPauseGate`), each with an internal
   `Null*` default implementation. `RewiredInputManager.Configure(...)` wires them in; omit any
   argument to keep the no-op default.
+- `Runtime/UI/ControllerHintsPanel.cs` + `ControllerHint.cs` — the hints panel, built at runtime from its list. The texts go
+  through the static `LabelBinder`, which `Runtime/Integration/I2/ControllerHintsLocalization.cs` replaces when I2 is there.
+- `Editor/ControllerHintsSetup.cs` (create, migrate, audit, AI prompt) + `ControllerHintsDefaults.cs` (lines, translations and
+  conversion of the old rows; pure, unit-tested in `Tests/Editor/ControllerHintsTests.cs`).
 - `Editor/DefaultSetupGenerator.cs` — menu items that build a `RewiredInputManager` GameObject and
   a controller-help form directly in the open scene (not shipped as a hand-authored `.prefab`
   file — this package's CI can't validate a raw prefab YAML actually instantiates correctly,
@@ -27,8 +53,10 @@ UPM package. Repo root = package root, installed via git URL, no wrapper Unity p
   consumer, not bundled here) via `Type.GetType`/reflection, since this package cannot reference
   it directly (it ships under Rewired's commercial license, not this package's MIT one) or even
   guarantee it's present. Do not reintroduce a hand-rolled glyph reader
-  (`ActionElementMap.elementIdentifierGlyph` etc.) — Rewired's own addon already solves this
-  better; this was tried and removed on 2026-07-09.
+  (`ActionElementMap.elementIdentifierGlyph` etc.) for texts — Rewired's own addon already solves this
+  better; this was tried and removed on 2026-07-09. The one exception is `ControllerHintsPanel.FindGlyph`: it needs a sprite
+  for an `Image`, of the gamepad only (the addon follows the last device and works inside a text), so it asks the
+  `GlyphProvider` through that property, for one controller. Do not copy it elsewhere.
 - `Editor/RewiredHelperDashboardWindow.cs` + `Editor/UI/*` + `Editor/RewiredHelperAudit.cs` — UI Toolkit
   dashboard (Setup Audit / Automatic / Checklist / Docs), same structure as `UnityIAPHelper`'s dashboard
   (`rh-` USS prefix). Audit results carry an optional one-click `Fix`. Manual items live in

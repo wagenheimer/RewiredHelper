@@ -16,8 +16,18 @@ namespace Wagenheimer.RewiredHelper
         /// </summary>
         public bool IsGamepadInUse =>
             ReInput.isReady && !IsUsingTouch && CurrentControllerType == ControllerType.Joystick &&
-            (DebugForceControllerType == ControllerType.Joystick ||
+            (IsGamepadForcedInEditor ||
              ReInput.controllers.GetLastActiveController()?.type == ControllerType.Joystick);
+
+        /// <summary>
+        /// The dashboard is simulating a gamepad. DebugForceControllerType exists only in the Editor, so builds must never name it.
+        /// </summary>
+        private static bool IsGamepadForcedInEditor =>
+#if UNITY_EDITOR
+            DebugForceControllerType == ControllerType.Joystick;
+#else
+            false;
+#endif
 
         /// <summary>
         /// The hints panel may appear now: gamepad in use, UI not blocked, no on-screen keyboard, scene not in
